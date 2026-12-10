@@ -26,7 +26,7 @@ import pickle
 
 import pytest
 
-from renpy.astsupport import PY_STRICT, PyExpr, hash32, hash64, make_pyexpr
+from renpy.astsupport import PY_STRICT, PyExpr, _hash32_cython, _hash64_cython, hash32, hash64, make_pyexpr
 
 
 @pytest.mark.parametrize(
@@ -87,6 +87,8 @@ def test_stable_hash_golden_vectors(value, expected32, expected64):
     """FNV hashes use Unicode code points and are persisted in Ren'Py data."""
     assert hash32(value) == expected32
     assert hash64(value) == expected64
+    assert _hash32_cython(value) == expected32
+    assert _hash64_cython(value) == expected64
 
 
 def test_stable_hashes_coerce_non_exact_strings():
@@ -98,6 +100,10 @@ def test_stable_hashes_coerce_non_exact_strings():
 
     assert hash32(123) == hash32("123")
     assert hash64(123) == hash64("123")
+    assert _hash32_cython(123) == _hash32_cython("123")
+    assert _hash64_cython(123) == _hash64_cython("123")
     assert hash32(StringSubclass("ignored")) == hash32("foobar")
     assert hash64(StringSubclass("ignored")) == hash64("foobar")
+    assert _hash32_cython(StringSubclass("ignored")) == _hash32_cython("foobar")
+    assert _hash64_cython(StringSubclass("ignored")) == _hash64_cython("foobar")
 
