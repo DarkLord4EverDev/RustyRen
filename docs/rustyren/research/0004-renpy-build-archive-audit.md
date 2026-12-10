@@ -219,19 +219,46 @@ The follow-up goes one step beyond the static archive and exercises the pinned b
 
 To keep this test focused and fast, unrelated third-party libraries and the CPython import-table function are link-only stubs. The runtime C source is a minimal fixture that exposes the same launcher entry points, not the full upstream `librenpython.c`. This proves the builder's link/staging path carries and resolves a Rust archive object; it does **not** prove a full CPython embedding, complete Ren'Py runtime, or packaged game compatibility.
 
+
+### Linux aarch64 archive and final-link result
+
+The Linux aarch64 probe runs the actual `tasks.librenpy.build` task and links the resulting archive into a target-matched ELF executable:
+
+- Workflow run: [48649268366](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48649268366).
+- Rust target: `aarch64-unknown-linux-gnu`, Rust 1.100.1.
+- C compiler/linker and archiver: Ubuntu's `aarch64-linux-gnu-gcc` and `aarch64-linux-gnu-ar` cross toolchain.
+- The archive contains `inittab.o` and `rustyren_rust_probe.o`.
+- The final executable's ELF header reports AArch64.
+
+This is a target-matched GNU cross-link proof, not a test of the release builder's custom Clang/sysroot configuration. The executable is inspected, not run on the x86_64 runner.
+
+### Android ABI matrix result
+
+The Android probe now runs the actual `tasks.librenpy.build` task for every Android ABI in the pinned builder matrix:
+
+| Builder architecture | Rust target | NDK r29 compiler wrapper |
+| --- | --- | --- |
+| `arm64_v8a` | `aarch64-linux-android` | `aarch64-linux-android21-clang` |
+| `x86_64` | `x86_64-linux-android` | `x86_64-linux-android21-clang` |
+| `armeabi_v7a` | `armv7-linux-androideabi` | `armv7a-linux-androideabi21-clang` |
+
+For each ABI, the test confirms the Rust object is in `librenpy.a`, links the archive into an executable, checks the ELF machine type, and verifies 16 KB LOAD alignment using the builder's `-Wl,-z,max-page-size=16384` policy. See [run 48649268366](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48649268366).
+
+The Android executables are inspected, not run on Android devices. The test uses a small C ABI wrapper and a stub `PyImport_ExtendInittab`; it is not a complete Android Ren'Py runtime or APK build.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
-2. [x] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
-3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
+2. [x] Build and archive target-matched Rust objects through the actual `librenpy` task for Android arm64-v8a, x86_64, and armeabi-v7a.
+3. [x] Verify final linking for all three Android ABIs with NDK r29, API 21, and the builder's 16 KB page-size link setting.
 4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets using the exact target triples in the pinned builder. The release builder's separate osxcross SDK archives are not tested.
 5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
 6. [x] Verify Emscripten archive, final-link, and Node runtime behavior for the minimal Rust/C ABI probe.
 7. [x] Verify the Linux x86_64 `renpython` build/link/staging tasks resolve and execute a Rust-backed C ABI probe through both generated launchers. Third-party libraries and the runtime C source are test stubs.
-8. Import and call the Rust-backed function in a complete packaged Ren'Py runtime for each supported family before removing any fallback.
-9. Validate Linux aarch64 and Android x86_64/armeabi-v7a final linking with the matching builder toolchains.
+8. [x] Validate Linux aarch64 archive/final linking with a target-matched GNU cross toolchain. The release builder's custom Clang/sysroot path remains untested.
+9. Import and call the Rust-backed function in a complete packaged Ren'Py runtime for each supported family before removing any fallback.
 10. Validate the release builder's actual Apple SDK archive path and resolve the macOS x86_64 deployment-floor mismatch.
 
 ## Recommendation
 
-The minimal archive/link integration is demonstrated across the Linux x86_64, Android arm64, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64, two Android ABIs, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The minimal archive/link integration is demonstrated across Linux x86_64/aarch64, all three Android ABIs, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64, two Android ABIs, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
