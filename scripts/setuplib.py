@@ -403,6 +403,8 @@ def setup(name, version):
                 "panic=abort",
                 "-C",
                 "opt-level=2",
+                "-C",
+                "relocation-model=pic",
                 "--target",
                 rust_target,
                 str(rust_source_path),
