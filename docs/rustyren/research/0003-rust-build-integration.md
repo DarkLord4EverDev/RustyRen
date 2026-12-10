@@ -20,19 +20,32 @@ This order avoids optimizing for the Ubuntu CI build while accidentally breaking
 
 ### Source checkout build
 
-The repository's `README.rst` states that development scripts run on Linux, macOS, and Windows.
+The repository's `README.rst` states that development scripts run on Linux, macOS, and Windows. The official `renpy/renpy-build` README identifies the release build host as Ubuntu 24.04 and lists these distribution targets:
 
 - Linux/macOS use the custom `setup.py` / `scripts/setuplib.py` flow and discover system libraries through `pkg-config` (or explicit compiler/linker flags).
 - Windows uses llvm-mingw and a branch-matched `lib/py3-windows-x86_64/dev` directory. `setuplib.package_flags()` links the prebuilt `renpyall` library and does not use pkg-config there.
 - `setup.py` registers Cython extensions and then asks `setuplib.generate_setup_files()` to emit static-build Setup files.
 - `scripts/setuplib.py` turns extension metadata into setuptools `Extension` objects for a development build. Its current metadata and Setup-file generation are designed around C/C++ source lists and platform library flags.
+
+Official distribution targets from the current `renpy-build` README:
+
+| Platform | Architectures |
+| --- | --- |
+| Linux | x86_64, aarch64 |
+| Windows | x86_64 |
+| macOS | x86_64, arm64 |
+| Android | x86_64, arm64_v8a, armeabi_v7a |
+| iOS | arm64, simulator x86_64, simulator arm64 |
+| Web | wasm |
+
+The release builder uses its own LLVM/Clang cross-toolchain setup, Android NDK r29, Apple SDKs, and Emscripten. The target triples therefore need to be mapped to the builder's actual compiler/linker environment rather than inferred from ordinary host builds.
 - `pyproject.toml` deliberately does not enable PEP 517 build isolation; changing build backends or introducing a mandatory isolated build step would conflict with the existing low-overhead workflow.
 
 ### Distribution build
 
 The README explicitly says `setup.py` does not support cross-compiling and points to `renpy/renpy-build` for cross-platform distribution builds, including Android, iOS, and web runtime components.
 
-This means a successful local-style extension build or an Ubuntu-only CI job is insufficient. Any Rust integration must be represented in, or be consumable by, the distribution build pipeline. That integration is not yet proven.
+This means a successful local-style extension build or an Ubuntu-only CI job is insufficient. The current `renpy-build` implementation provides a concrete integration seam: `tasks/librenpy.py` reads the generated `src/Setup` entries, compiles each listed C/C++ source into an object for the selected target, and archives the objects into `librenpy.a`. Its `extensions/README.rst` describes the extension mechanism as C-source based and explicitly excludes web. The web target has a separate Emscripten Cython build task. The release builder does not currently document a Rust compilation or Rust archive integration. This makes the generated Setup/source-to-object/archive pipeline the critical seam to prototype.
 
 ## Integration options
 
@@ -50,21 +63,22 @@ This means a successful local-style extension build or an Ubuntu-only CI job is 
 
 **Assessment:** Not the default until the distribution pipeline proves it can package and load this module on every required target.
 
-### B. Rust static library behind a C ABI, linked into an existing extension
+### B. Rust object code behind a narrow C ABI, included in the existing built-in module archive
 
 **Advantages**
-- Preserves the existing Python module name and public API.
-- Avoids adding a second importable extension module.
-- A narrow C ABI can keep Python object conversion and exception semantics in the existing Cython layer.
+- Preserves the existing `renpy.astsupport` Python module name and public API.
+- Avoids adding a second importable extension module or shipping a Rust shared-library dependency.
+- A `no_std` Rust implementation that accepts already-decoded Unicode code points can avoid Python bindings, allocation, and Rust runtime dependencies.
+- The release builder already compiles source objects and archives them into `librenpy.a`, so a per-target Rust object could potentially join the same archive.
 
 **Risks**
-- Requires per-target Rust static-library builds and linker integration.
-- The custom setuptools path would need explicit support for Rust build outputs.
-- The generated Setup files currently describe source files, not an independently built Rust archive.
-- Windows GNU toolchain, Apple targets, Android/iOS, and web/WASM linking need explicit verification.
-- The distribution pipeline must know how to build and link the archive for each target.
+- `tasks/librenpy.py` currently compiles source files listed in Setup as C/C++ and archives the resulting objects. It needs a build task or explicit object-input support for Rust.
+- The ordinary extension Setup format is documented as C source files; simply adding a Rust source path will not work.
+- Rust target triples and linker configuration must match each release-builder target, especially Android, iOS simulators, and Emscripten.
+- The web target's Cython/module pipeline differs from native desktop/mobile targets; a Cython fallback may need to remain there until a WASM Rust object is proven.
+- The direct `setup.py` developer build also needs a deliberate policy: Rust toolchain requirement, optional Rust path, or Cython fallback.
 
-**Assessment:** The leading architecture to investigate because it can preserve `renpy.astsupport` unchanged at the Python boundary, but it is not yet selected or proven.
+**Assessment:** Strongest candidate for a low-overhead integration, but it still needs a minimal per-target object/archive spike. Prefer a `no_std` object over a nested static archive if the target toolchains support it cleanly.
 
 ### C. Rust source compiled as part of the C/C++ extension build
 
@@ -76,7 +90,7 @@ This means a successful local-style extension build or an Ubuntu-only CI job is 
 - Does not avoid target-specific Rust toolchains or the need to teach the distribution builder how to cross-compile Rust.
 - May couple the Rust compiler invocation to setuptools/Cython internals.
 
-**Assessment:** Keep as a comparison option; do not assume it is simpler than a static library.
+**Assessment:** Keep as a comparison option; do not assume it is simpler than a target-specific object integrated with the existing archive.
 
 ## Required integration proof
 
@@ -104,7 +118,7 @@ Before the FNV implementation begins, the integration spike must answer all of t
 
 ## Current recommendation
 
-Investigate option B first, while retaining A as a fallback if the distribution pipeline cannot consume static Rust archives cleanly. Do not add PyO3, maturin, a Cargo workspace, Rust sources, or changes to Ren'Py engine files in this research step.
+Investigate option B first as a `no_std` object-file integration, while retaining A only if the existing archive path proves unsuitable. Avoid PyO3/maturin unless a separate Python extension becomes necessary. Do not add a production Cargo workspace or engine Rust implementation in this research step.
 
 The next concrete task is to map the `renpy-build` target/build pipeline and determine whether it can consume a per-target Rust static archive (or whether the integration must happen at a different packaging layer). Once that is established, document the chosen design and implement a minimal CI-only spike before touching `hash32` or `hash64`.
 
