@@ -79,12 +79,14 @@ jobs:
           echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
 
       - name: Cache target standard library
+        id: target-cache
         uses: actions/cache@v4
         with:
           path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/${{ matrix.target }}
           key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-${{ matrix.target }}
 
-      - name: Install Rust target
+      - name: Install Rust target on cache miss
+        if: steps.target-cache.outputs.cache-hit != 'true'
         run: rustup target add "${{ matrix.target }}"
 
       - name: Compile target object
