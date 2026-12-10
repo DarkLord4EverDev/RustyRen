@@ -170,10 +170,30 @@ int main(void)
             if expected_arch not in architectures:
                 raise SystemExit(f"{target_key}: unexpected Mach-O architecture: {architectures}")
 
-            build_info = run_checked([str(vtool), "-show-build", str(executable)])
-            if f"platform {expected_platform}" not in build_info:
-                raise SystemExit(
-                    f"{target_key}: expected platform {expected_platform}, got:\n{build_info}"
+            load_commands = run_checked(["/usr/bin/otool", "-l", str(executable)])
+            if expected_platform == "MACOS" and "LC_VERSION_MIN_MACOSX" in load_commands:
+                print(f"NOTE: {target_key} uses the legacy LC_VERSION_MIN_MACOSX load command.")
+            else:
+                build_info = run_checked([str(vtool), "-show-build", str(executable)])
+                if f"platform {expected_platform}" not in build_info:
+                    raise SystemExit(
+                        f"{target_key}: expected platform {expected_platform}, got:\\n{build_info}"
+                    )
+
+            if target_key == "mac/x86_64":
+                print(
+                    "WARNING: Rust 1.100.1's x86_64-apple-darwin object has a 10.12 "
+                    "minimum, while the pinned builder currently links macOS x86_64 at 10.10. "
+                    "The link succeeds, but macOS 10.10 runtime compatibility is not proven."
+                )
+
+            if (platform == "mac" and arch == "arm64") or (
+                platform == "ios" and arch in ("arm64", "sim-arm64")
+            ):
+                print(
+                    "WARNING: this Xcode probe overrides the pinned builder's "
+                    f"host_platform value ({builder_host}); its Apple arm64 target mapping "
+                    "still needs a separate upstream fix."
                 )
 
             print(f"PASS: {target_key} archived and linked Rust/C objects.")
