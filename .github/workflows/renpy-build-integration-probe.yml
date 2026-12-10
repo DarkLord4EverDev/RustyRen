@@ -64,6 +64,11 @@ jobs:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
         run: python ci/renpy-build/test_librenpy_task.py
 
+      - name: Exercise the real Linux renpython link and staging tasks
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+        run: python ci/renpy-build/test_renpython_linux.py
+
   android-arm64-archive:
     name: Actual librenpy task - Android arm64
     runs-on: ubuntu-24.04
