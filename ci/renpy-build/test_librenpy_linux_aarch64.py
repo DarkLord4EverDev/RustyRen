@@ -34,6 +34,7 @@ def main() -> None:
         renpy_src = root / "renpy" / "src"
         renpy_src.mkdir(parents=True)
         (renpy_src / "Setup").write_text("", encoding="utf-8")
+        (renpy_src / "Setup.tfd").write_text("", encoding="utf-8")
         (renpy_src / "Python.h").write_text(
             "#include <stddef.h>\n"
             "struct _inittab { const char *name; void *(*initfunc)(void); };\n"
