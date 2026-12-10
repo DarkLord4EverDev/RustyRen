@@ -43,6 +43,7 @@ cdef extern from *:
     #ifdef RENPY_RUSTYREN
     extern uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind);
     extern uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind);
+    extern int rustyren_fix_locations(PyObject *node, PyObject *iter_child_nodes, Py_ssize_t line_delta, Py_ssize_t first_line_col_delta, Py_ssize_t rest_line_col_delta);
     static int rustyren_hash_enabled(void) { return 1; }
     #else
     static uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind)
@@ -61,6 +62,7 @@ cdef extern from *:
     int rustyren_hash_enabled()
     uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind)
     uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind)
+    int rustyren_fix_locations(PyObject *node, PyObject *iter_child_nodes, Py_ssize_t line_delta, Py_ssize_t first_line_col_delta, Py_ssize_t rest_line_col_delta) except -1
 
 
 # These private entry points expose the original Cython loops for parity tests
@@ -97,6 +99,27 @@ cpdef unsigned long long _hash64_cython(s):
 
 cpdef bint _rust_hash_backend_enabled():
     return rustyren_hash_enabled()
+
+
+cpdef bint _rust_fix_locations(
+    node,
+    iter_child_nodes,
+    Py_ssize_t line_delta,
+    Py_ssize_t first_line_col_delta,
+    Py_ssize_t rest_line_col_delta,
+):
+    if not rustyren_hash_enabled():
+        return False
+
+    rustyren_fix_locations(
+        <PyObject *> node,
+        <PyObject *> iter_child_nodes,
+        line_delta,
+        first_line_col_delta,
+        rest_line_col_delta,
+    )
+
+    return True
 
 
 cpdef unsigned int hash32(s):
