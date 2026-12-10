@@ -181,12 +181,12 @@ The macOS runner completed the actual `tasks.librenpy.build` task and linked the
 
 For each target, the task archived `inittab.o` and `rustyren_rust_probe.o`; Xcode linked the whole archive into a Mach-O executable. `lipo` and `vtool`/load-command inspection confirmed the expected architecture and platform. These executables were **not run**.
 
-This is an Xcode SDK ABI/link probe, not validation of the release builder's osxcross SDK archives or its own Apple compiler flags. The test deliberately supplies explicit Xcode `-arch` and SDK flags. It also logs the builder's current `host_platform` values:
+This is an Xcode SDK ABI/link probe, not validation of the release builder's osxcross SDK archives. The test uses the exact explicit Apple target triples from the pinned builder, with the runner's Xcode SDK paths. It also logs the builder's current `host_platform` values:
 
 - `mac/arm64`: `arm-apple-darwin21.6.0`
 - `ios/arm64` and `ios/sim-arm64`: `arm-apple-darwin`
 
-Those are not explicit AArch64 triples. The Rust/C ABI link passes with Xcode's explicit arm64 flags, but the pinned release builder's Apple arm64 compiler mapping remains a blocker until corrected and tested with its intended toolchain.
+The `host_platform` values look non-AArch64, but a follow-up source audit found that the actual Apple compiler invocations in `renpybuild/run.py` use explicit, correct targets: `arm64-apple-macos11`, `arm64-apple-ios15.0`, and `arm64-apple-ios15.0-simulator`. The Apple Xcode probe now uses those exact triples and asserts that each is present in the pinned builder source. The `host_platform` values are legacy metadata here, not a confirmed compiler-target blocker.
 
 There is a second compatibility mismatch on macOS x86_64: Rust 1.100.1's target minimum is macOS 10.12, while the pinned builder still links C objects with `-mmacosx-version-min=10.10`. The link succeeds with a warning, but this does not establish runtime compatibility on macOS 10.10. Preserve the existing Cython implementation on macOS x86_64 unless the project explicitly raises its deployment floor to 10.12.
 
@@ -195,7 +195,7 @@ There is a second compatibility mismatch on macOS x86_64: Rust 1.100.1's target 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
 2. [x] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
 3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
-4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets. Still resolve the release builder's osxcross arm64 host-triple mapping and macOS x86_64 deployment-floor mismatch.
+4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets using the exact target triples in the pinned builder. The release builder's separate osxcross SDK archives are not tested.
 5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
 6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
 7. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
