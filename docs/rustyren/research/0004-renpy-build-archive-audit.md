@@ -106,14 +106,37 @@ For the eventual builder CI:
 - Reuse the existing ccache, apt, and uv caches; do not invalidate them for Rust-only changes.
 - Measure cold and warm runs before adding container images or more complex cache infrastructure.
 
+
+## Task-level integration probe
+
+A temporary patch and test harness now exercise the actual upstream task without modifying the upstream repository:
+
+- Patch: `ci/renpy-build/patches/0001-add-opt-in-rust-object.patch`.
+- Harness: `ci/renpy-build/test_librenpy_task.py`.
+- Workflow: [Ren'Py Builder Integration Probe](../../../.github/workflows/renpy-build-integration-probe.yml).
+- Successful run: [48628922003](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48628922003).
+- Pinned builder commit: `6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8`.
+
+The test checks out that exact builder revision, applies the opt-in patch, invokes the real `tasks.librenpy.build` function with a minimal synthetic source tree, and verifies that:
+
+1. The builder compiles the Rust probe object with the host Rust target.
+2. The existing archive task includes `rustyren_rust_probe.o` in `librenpy.a`.
+3. A C wrapper and executable link against that archive.
+4. The resulting executable runs and verifies the C ABI result, including `u32` wrapping behavior.
+
+This proves the actual builder task can carry a Rust object through its archive step on Linux x86_64. It is not a complete Ren'Py build, does not validate cross-target linking, and does not prove packaged runtime compatibility.
+
+The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-separated `RENPY_RUST_TARGETS` list (for example, `linux/x86_64`). Only listed target/architecture pairs compile the Rust object. Other targets retain the existing Cython path; in particular, web/WASM remains on Cython unless explicitly selected after a separate Emscripten final-link test. The generic Setup parser is unchanged.
+
 ## Remaining proof gates
 
-1. Build and archive the Rust object through the actual `librenpy` task for Linux x86_64 and Android arm64.
-2. Verify Android final linking with the same NDK r29 and API 21 settings as the release builder.
-3. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
-4. Verify Windows LLVM-MinGW archive and final-link behavior.
-5. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
-6. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
+1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
+2. Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
+3. Verify Android final linking with the same NDK r29 and API 21 settings as the release builder.
+4. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
+5. Verify Windows LLVM-MinGW archive and final-link behavior.
+6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
+7. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
 
 ## Recommendation
 
