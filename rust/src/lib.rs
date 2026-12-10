@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn c_abi_reads_all_cpython_unicode_kinds() {
-        let ascii = [b'a'];
+        let ascii = *b"a";
         let bmp = [0x00e9_u16];
         let non_bmp = [0x1f600_u32];
         let surrogate = [0xd800_u16];
