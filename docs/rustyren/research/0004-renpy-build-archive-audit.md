@@ -123,10 +123,11 @@ The test checks out that exact builder revision, applies the opt-in patch, invok
 2. The existing archive task includes `rustyren_rust_probe.o` in `librenpy.a`.
 3. A C wrapper and executable link against that archive.
 4. The resulting executable runs and verifies the C ABI result, including `u32` wrapping behavior.
+5. A second task invocation for `linux/aarch64`, with only `linux/x86_64` selected, omits the Rust object and preserves the C-only archive path.
 
 This proves the actual builder task can carry a Rust object through its archive step on Linux x86_64. It is not a complete Ren'Py build, does not validate cross-target linking, and does not prove packaged runtime compatibility.
 
-The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-separated `RENPY_RUST_TARGETS` list (for example, `linux/x86_64`). Only listed target/architecture pairs compile the Rust object. Other targets retain the existing Cython path; in particular, web/WASM remains on Cython unless explicitly selected after a separate Emscripten final-link test. The generic Setup parser is unchanged.
+The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-separated `RENPY_RUST_TARGETS` list (for example, `linux/x86_64`). Only listed target/architecture pairs compile the Rust object; the non-selected-target fallback behavior is now covered by the same CI harness. Other targets retain the existing Cython path; in particular, web/WASM remains on Cython unless explicitly selected after a separate Emscripten final-link test. Both Rust probe workflows pin Rust 1.100.1 so target caches and object output are reproducible. The generic Setup parser is unchanged.
 
 ## Remaining proof gates
 
