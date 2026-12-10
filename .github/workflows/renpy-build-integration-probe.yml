@@ -236,7 +236,7 @@ jobs:
 
   apple-xcode-sdk-archive:
     name: Apple Xcode SDK archive and link probes
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
