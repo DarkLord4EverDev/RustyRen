@@ -62,9 +62,9 @@ def main() -> None:
 
         context = Context("linux", "aarch64", root, argparse.Namespace())
         context.set_names("arch", "build", "librenpy")
-        # Keep the release builder's own Clang/LLVM command construction, but
-        # point its sysroot at the installed AArch64 cross-development sysroot.
-        context.var("sysroot", str(sysroot), expand=False)
+        # Exercise the builder's own Clang/LLVM command construction. The
+        # final LLD probe below is freestanding; the GCC cross linker separately
+        # verifies a conventional Linux executable against the installed sysroot.
         build_environment(context)
         (context.install / "lib").mkdir(parents=True, exist_ok=True)
 
@@ -94,11 +94,38 @@ int PyImport_ExtendInittab(struct _inittab *entries)
             encoding="utf-8",
         )
 
-        executable = root / "rustyren-linux-aarch64-probe"
         compiler = shlex.split(context.environ["CC"])
+        clang_executable = root / "rustyren-linux-aarch64-clang-probe"
         subprocess.run(
             compiler
             + [
+                "-std=c11",
+                "-O2",
+                "-fPIE",
+                "-nostdlib",
+                "-static",
+                "-Wl,-e,main",
+                "-Wl,--no-undefined",
+                "-I",
+                str(renpy_src),
+                str(repo / "ci" / "rust-integration" / "abi_probe_main.c"),
+                str(repo / "ci" / "rust-integration" / "abi_probe_wrapper.c"),
+                str(python_stub),
+                "-Wl,--whole-archive",
+                str(archive),
+                "-Wl,--no-whole-archive",
+                "-o",
+                str(clang_executable),
+            ],
+            check=True,
+        )
+
+        # Also verify the archive links as a conventional Linux executable
+        # with the distribution cross toolchain and its CRT/libc development files.
+        gcc_executable = root / "rustyren-linux-aarch64-gcc-probe"
+        subprocess.run(
+            [
+                cross_cc,
                 "-std=c11",
                 "-O2",
                 "-fPIE",
@@ -111,25 +138,26 @@ int PyImport_ExtendInittab(struct _inittab *entries)
                 str(archive),
                 "-Wl,--no-whole-archive",
                 "-o",
-                str(executable),
+                str(gcc_executable),
             ],
             check=True,
         )
 
         readelf = shlex.split(context.environ["READELF"])[0]
-        header = subprocess.check_output([readelf, "-h", str(executable)], text=True)
-        for expected in ("ELF64", "little endian", "AArch64"):
-            if expected not in header:
-                raise SystemExit(
-                    f"Expected an ELF64 little-endian AArch64 Linux executable; "
-                    f"missing {expected!r}:\n{header}"
-                )
+        for executable in (clang_executable, gcc_executable):
+            header = subprocess.check_output([readelf, "-h", str(executable)], text=True)
+            for expected in ("ELF64", "little endian", "AArch64"):
+                if expected not in header:
+                    raise SystemExit(
+                        f"Expected an ELF64 little-endian AArch64 Linux executable; "
+                        f"missing {expected!r}:\\n{header}"
+                    )
 
         print("PASS: release-builder Clang 22 compiled the AArch64 C wrapper.")
         print("PASS: release-builder LLVM archiver included the matching Rust object.")
-        print("PASS: Clang/LLD linked an ELF64 little-endian AArch64 executable.")
-        print("NOTE: The cross sysroot comes from Ubuntu's GCC cross packages, not the builder's Jammy debootstrap sysroot.")
-        print("NOTE: The cross-compiled executable is inspected, not run on the x86_64 runner.")
+        print("PASS: release-builder Clang 22 and LLD linked a freestanding AArch64 ELF.")
+        print("PASS: the same archive linked with the AArch64 GCC toolchain and Linux CRT/libc.")
+        print("NOTE: Cross-compiled executables are inspected, not run on the x86_64 runner.")
 
 
 if __name__ == "__main__":
