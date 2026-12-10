@@ -106,7 +106,7 @@ pub unsafe extern "C" fn rustyren_hash64(
     }
 
     for index in 0..(length as usize) {
-        let Some(codepoint) = read_codepoint(data, index, kind) else {
+        let Some(codepoint) = (unsafe { read_codepoint(data, index, kind) }) else {
             return FNV64_OFFSET;
         };
 
