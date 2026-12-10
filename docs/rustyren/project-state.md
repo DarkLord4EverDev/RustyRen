@@ -1,8 +1,14 @@
 # RustyRen project state
 
-**Phase:** Phase 0 — GitHub-hosted baseline validation  
-**Rust implementation:** Not started  
+**Phase:** Phase 1 — first Rust boundary assessment  
+**Rust implementation:** Not started; candidate assessment only  
 **Last verified:** 2026-12-10
+
+## Current migration assessment
+
+- Research note: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md).
+- Leading candidate: stable FNV-1a `hash32` / `hash64` functions in `renpy/astsupport.pyx`, pending human approval and a cross-platform Rust build-integration plan.
+- No Cargo workspace or engine code has been added. The existing Cython implementation remains authoritative.
 
 ## Repository and upstream
 
