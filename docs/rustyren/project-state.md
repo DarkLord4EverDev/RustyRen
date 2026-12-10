@@ -27,19 +27,22 @@
 
 Workflow: `.github/workflows/ci.yml`
 
-The workflow has two independent jobs on GitHub-hosted Ubuntu runners:
+The workflow has two independent jobs on GitHub-hosted Ubuntu runners. Pull requests are validated once; feature-branch pushes do not launch a duplicate push run. Documentation-only changes are filtered out, while workflow and source changes still trigger CI. Concurrency cancels superseded runs for the same ref.
 
 1. **Python source validation**
    - Sets up Python 3.12.
    - Compiles Python sources under `renpy/`, `scripts/`, and `testcases/pytests/`.
    - Runs the dependency-light upstream checksum test.
+   - Uses the setup-python pip cache for the test runner.
 2. **Native extension build and parser tests** (Ubuntu 26.04, required because Ubuntu 24.04's Noble repositories do not provide SDL3 development packages)
-   - Installs the native dependencies documented by upstream Ren'Py.
+   - Reuses downloaded apt packages through an Actions cache.
+   - Uses ccache for native compiler objects, with a bounded 300 MB cache and per-commit keys plus restore keys.
+   - Reuses uv's dependency cache, keyed from the upstream pyproject.
    - Installs the upstream development dependency group with `uv sync`.
    - Builds the Cython/C extensions with `uv run --no-sync ./run.sh --build`.
    - Runs `testcases/pytests/test_parser.py` against the built extensions.
 
-The first native attempt on Ubuntu 24.04 failed before compilation because Noble does not provide `libsdl3-dev` or `libsdl3-image-dev`. The job was moved to GitHub-hosted Ubuntu 26.04. On 2026-12-10, both the pull-request and push runs completed successfully: all native dependencies installed, `uv sync` completed, `uv run --no-sync ./run.sh --build` built the native extensions, and the focused parser test passed. The workflow does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
+The first native attempt on Ubuntu 24.04 failed before compilation because Noble does not provide `libsdl3-dev` or `libsdl3-image-dev`. The job was moved to GitHub-hosted Ubuntu 26.04. On 2026-12-10, the native dependency installation, `uv sync`, `uv run --no-sync ./run.sh --build`, and focused parser test completed successfully on the earlier workflow revision. The current revision adds apt-package and compiler-object caching and removes duplicate feature-branch push runs; its first run must verify those optimizations. The workflow does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
 
 ## Phase 0 acceptance criteria
 
@@ -53,8 +56,9 @@ The first native attempt on Ubuntu 24.04 failed before compilation because Noble
 - [x] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
 - [x] Resolve the Ubuntu 24.04 SDL3 package availability issue by moving the native job to Ubuntu 26.04.
 - [x] Record the successful native baseline commands and results.
+- [ ] Verify apt, ccache, and uv caching on the optimized workflow revision.
 - [ ] Select the first Rust migration boundary based on dependency and compatibility research.
 
 ## Next step
 
-Expand the GitHub-hosted regression baseline beyond the parser, then continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Verify the optimized workflow and cache behavior, then expand the GitHub-hosted regression baseline beyond the parser. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
