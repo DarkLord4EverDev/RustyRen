@@ -107,6 +107,15 @@ For the eventual builder CI:
 - Measure cold and warm runs before adding container images or more complex cache infrastructure.
 
 
+
+### Android NDK source-of-truth check
+
+The pinned builder code sets `ndk_version` to `android-ndk-r29` in `renpybuild/run.py`, uses the `aarch64-linux-android21-` Clang wrapper for arm64, sets `ANDROID_PLATFORM=android-21`, and adds `-Wl,-z,max-page-size=16384` to Android link flags.
+
+There is a stale documentation mismatch: `tars/README.rst` still lists `android-ndk-r27c-linux.zip`, while the executable build code expects the r29 directory and `tasks/toolchain.py` unpacks `{{ndk_version}}-linux.zip`. The integration test follows the executable code, not the stale README entry.
+
+The official r29 Linux archive is `https://dl.google.com/android/repository/android-ndk-r29-linux.zip` (NDK revision `29.0.14206865`, SHA-1 `87e2bb7e9be5d6a1c6cdf5ec40dd4e0c6d07c30b`). It is large, so the dedicated Android probe caches the checksum-pinned archive and the Rust target standard library; the ordinary Ren'Py CI does not download the NDK.
+
 ## Task-level integration probe
 
 A temporary patch and test harness now exercise the actual upstream task without modifying the upstream repository:
@@ -132,8 +141,8 @@ The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-sepa
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
-2. Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
-3. Verify Android final linking with the same NDK r29 and API 21 settings as the release builder.
+2. [ ] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
+3. [ ] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
 4. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
 5. Verify Windows LLVM-MinGW archive and final-link behavior.
 6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
