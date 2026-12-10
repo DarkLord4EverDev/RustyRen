@@ -173,8 +173,14 @@ mod tests {
         let invalid_kind = [0_u8];
 
         unsafe {
-            assert_eq!(rustyren_hash32(invalid_kind.as_ptr().cast(), 1, 3), FNV32_OFFSET);
-            assert_eq!(rustyren_hash64(invalid_kind.as_ptr().cast(), 1, 3), FNV64_OFFSET);
+            assert_eq!(
+                rustyren_hash32(invalid_kind.as_ptr().cast(), 1, 3),
+                FNV32_OFFSET
+            );
+            assert_eq!(
+                rustyren_hash64(invalid_kind.as_ptr().cast(), 1, 3),
+                FNV64_OFFSET
+            );
             assert_eq!(rustyren_hash32(core::ptr::null(), -1, 1), FNV32_OFFSET);
             assert_eq!(rustyren_hash64(core::ptr::null(), -1, 1), FNV64_OFFSET);
             assert_eq!(rustyren_hash32(core::ptr::null(), 1, 1), FNV32_OFFSET);
