@@ -154,16 +154,31 @@ The test invoked the actual `tasks.librenpy.build` task, confirmed that both `in
 
 The NDK archive's published SHA-1 was verified before extraction. Both the NDK archive and Android Rust target standard library were saved in GitHub Actions caches after the successful run. The normal Ren'Py CI remains unaffected by the NDK download.
 
+
+### Windows x86_64 archive and final-link result
+
+The Windows job exercises the pinned builder path with the exact LLVM-MinGW release selected by `renpy-build`:
+
+- Workflow run: [48632276597](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48632276597).
+- LLVM-MinGW release: `20241217`, UCRT, Ubuntu 20.04 x86_64 archive.
+- Rust target: `x86_64-pc-windows-gnu`, with Rust 1.100.1.
+- C compiler: `x86_64-w64-mingw32-clang` with the builder's target/sysroot flags.
+- Archiver: LLVM-MinGW `llvm-ar`.
+
+The test invoked the actual `tasks.librenpy.build` task, confirmed `inittab.o` and `rustyren_rust_probe.o` in `librenpy.a`, and linked the whole archive into an AMD64 PE executable. LLVM's PE file-header inspection confirmed `IMAGE_FILE_MACHINE_AMD64`. The executable was **not run** on the Linux runner.
+
+The LLVM-MinGW release asset does not publish a digest in the GitHub release metadata. The workflow pins the immutable release tag and exact asset URL, checks the published byte size (88,422,244 bytes), and caches the archive. This is weaker than the checksum-verified Android NDK download and should be improved if upstream publishes a checksum.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
 2. [x] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
 3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
 4. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
-5. Verify Windows LLVM-MinGW archive and final-link behavior.
+5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
 6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
 7. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
 
 ## Recommendation
 
-The archive integration is technically plausible and narrowly scoped, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The archive integration is now demonstrated on Linux x86_64, Android arm64, and Windows x86_64, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.

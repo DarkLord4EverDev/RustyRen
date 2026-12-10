@@ -148,3 +148,88 @@ jobs:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
           ANDROID_NDK_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.android/android-ndk-r29
         run: python ci/renpy-build/test_librenpy_android.py
+
+  windows-x86_64-archive:
+    name: Actual librenpy task - Windows x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out RustyRen
+        uses: actions/checkout@v4
+
+      - name: Check out pinned renpy-build
+        uses: actions/checkout@v4
+        with:
+          repository: renpy/renpy-build
+          ref: 6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8
+          path: renpy-build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install builder Python dependencies
+        run: python -m pip install jinja2 requests
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Windows Rust target
+        id: windows-rust-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/x86_64-pc-windows-gnu
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-x86_64-pc-windows-gnu
+
+      - name: Install Windows Rust target on cache miss
+        if: steps.windows-rust-cache.outputs.cache-hit != 'true'
+        run: rustup target add x86_64-pc-windows-gnu
+
+      - name: Prepare LLVM-MinGW cache directory
+        run: mkdir -p ~/.cache
+
+      - name: Cache LLVM-MinGW toolchain
+        id: mingw-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz
+          key: llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64-88422244
+
+      - name: Download LLVM-MinGW on cache miss
+        if: steps.mingw-cache.outputs.cache-hit != 'true'
+        run: |
+          curl --proto '=https' --tlsv1.2 --retry 5 --retry-connrefused \
+            --location --silent --show-error --fail \
+            https://github.com/mstorsjo/llvm-mingw/releases/download/20241217/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz \
+            --output ~/.cache/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz
+          test "$(stat -c%s ~/.cache/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz)" = "88422244"
+
+      - name: Verify LLVM-MinGW archive size
+        run: test "$(stat -c%s ~/.cache/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz)" = "88422244"
+
+      - name: Extract LLVM-MinGW
+        run: |
+          mkdir -p renpy-build/tmp/cross.windows
+          tar -xJf ~/.cache/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64.tar.xz \
+            -C renpy-build/tmp/cross.windows
+
+      - name: Apply the opt-in builder patch
+        run: |
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+
+      - name: Exercise Windows x86_64 archive and final link
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+          LLVM_MINGW_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.windows/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64
+        run: python ci/renpy-build/test_librenpy_windows.py
