@@ -32,17 +32,6 @@ pub fn hash64_codepoints(codepoints: &[u32]) -> u64 {
     hash
 }
 
-unsafe fn read_codepoint(data: *const c_void, index: usize, kind: i32) -> Option<u32> {
-    match kind {
-        1 => Some(unsafe { ptr::read(data.cast::<u8>().add(index)) as u32 }),
-        2 => Some(u32::from(unsafe {
-            ptr::read_unaligned(data.cast::<u16>().add(index))
-        })),
-        4 => Some(unsafe { ptr::read_unaligned(data.cast::<u32>().add(index)) }),
-        _ => None,
-    }
-}
-
 /// Hashes CPython's compact Unicode storage without allocating or transcoding.
 ///
 /// The kind argument is the value returned by CPython's PyUnicode_KIND (1, 2, or 4).
@@ -50,27 +39,42 @@ unsafe fn read_codepoint(data: *const c_void, index: usize, kind: i32) -> Option
 /// # Safety
 ///
 /// data must point to length elements in CPython's Unicode storage format
-/// selected by kind. The caller must keep the owning Python string alive for
-/// the duration of this call.
+/// selected by kind. The storage must be aligned to the element width implied
+/// by kind. The caller must keep the owning Python string alive for the
+/// duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn rustyren_hash32(data: *const c_void, length: isize, kind: i32) -> u32 {
     let mut hash = FNV32_OFFSET;
 
-    if length <= 0 {
+    if length <= 0 || data.is_null() {
         return hash;
     }
 
-    if data.is_null() {
-        return hash;
-    }
+    let length = length as usize;
 
-    for index in 0..(length as usize) {
-        let Some(codepoint) = (unsafe { read_codepoint(data, index, kind) }) else {
-            return FNV32_OFFSET;
-        };
-
-        hash ^= codepoint;
-        hash = hash.wrapping_mul(FNV32_PRIME);
+    match kind {
+        1 => {
+            let data = data.cast::<u8>();
+            for index in 0..length {
+                hash ^= unsafe { ptr::read(data.add(index)) } as u32;
+                hash = hash.wrapping_mul(FNV32_PRIME);
+            }
+        }
+        2 => {
+            let data = data.cast::<u16>();
+            for index in 0..length {
+                hash ^= u32::from(unsafe { ptr::read(data.add(index)) });
+                hash = hash.wrapping_mul(FNV32_PRIME);
+            }
+        }
+        4 => {
+            let data = data.cast::<u32>();
+            for index in 0..length {
+                hash ^= unsafe { ptr::read(data.add(index)) };
+                hash = hash.wrapping_mul(FNV32_PRIME);
+            }
+        }
+        _ => return FNV32_OFFSET,
     }
 
     hash
@@ -83,27 +87,42 @@ pub unsafe extern "C" fn rustyren_hash32(data: *const c_void, length: isize, kin
 /// # Safety
 ///
 /// data must point to length elements in CPython's Unicode storage format
-/// selected by kind. The caller must keep the owning Python string alive for
-/// the duration of this call.
+/// selected by kind. The storage must be aligned to the element width implied
+/// by kind. The caller must keep the owning Python string alive for the
+/// duration of this call.
 #[no_mangle]
 pub unsafe extern "C" fn rustyren_hash64(data: *const c_void, length: isize, kind: i32) -> u64 {
     let mut hash = FNV64_OFFSET;
 
-    if length <= 0 {
+    if length <= 0 || data.is_null() {
         return hash;
     }
 
-    if data.is_null() {
-        return hash;
-    }
+    let length = length as usize;
 
-    for index in 0..(length as usize) {
-        let Some(codepoint) = (unsafe { read_codepoint(data, index, kind) }) else {
-            return FNV64_OFFSET;
-        };
-
-        hash ^= u64::from(codepoint);
-        hash = hash.wrapping_mul(FNV64_PRIME);
+    match kind {
+        1 => {
+            let data = data.cast::<u8>();
+            for index in 0..length {
+                hash ^= u64::from(unsafe { ptr::read(data.add(index)) });
+                hash = hash.wrapping_mul(FNV64_PRIME);
+            }
+        }
+        2 => {
+            let data = data.cast::<u16>();
+            for index in 0..length {
+                hash ^= u64::from(unsafe { ptr::read(data.add(index)) });
+                hash = hash.wrapping_mul(FNV64_PRIME);
+            }
+        }
+        4 => {
+            let data = data.cast::<u32>();
+            for index in 0..length {
+                hash ^= u64::from(unsafe { ptr::read(data.add(index)) });
+                hash = hash.wrapping_mul(FNV64_PRIME);
+            }
+        }
+        _ => return FNV64_OFFSET,
     }
 
     hash
@@ -151,7 +170,11 @@ mod tests {
 
     #[test]
     fn c_abi_handles_empty_invalid_and_null_inputs() {
+        let invalid_kind = [0_u8];
+
         unsafe {
+            assert_eq!(rustyren_hash32(invalid_kind.as_ptr().cast(), 1, 3), FNV32_OFFSET);
+            assert_eq!(rustyren_hash64(invalid_kind.as_ptr().cast(), 1, 3), FNV64_OFFSET);
             assert_eq!(rustyren_hash32(core::ptr::null(), -1, 1), FNV32_OFFSET);
             assert_eq!(rustyren_hash64(core::ptr::null(), -1, 1), FNV64_OFFSET);
             assert_eq!(rustyren_hash32(core::ptr::null(), 1, 1), FNV32_OFFSET);
