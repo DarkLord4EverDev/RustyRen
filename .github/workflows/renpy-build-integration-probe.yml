@@ -170,8 +170,17 @@ jobs:
           chmod +x "$RUNNER_TEMP/llvm.sh"
           sudo "$RUNNER_TEMP/llvm.sh" 22
           sudo apt-get install --no-install-recommends -y \
-            ccache llvm-22 clang-22 lld-22 \
+            ccache llvm-22 clang-22 lld-22 debootstrap \
             gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
+      - name: Prepare Ren'Py Jammy AArch64 package cache
+        run: mkdir -p renpy-build/tmp/rustyren-linux-aarch64/debs
+
+      - name: Cache Ren'Py Jammy AArch64 packages
+        uses: actions/cache@v4
+        with:
+          path: renpy-build/tmp/rustyren-linux-aarch64/debs
+          key: jammy-aarch64-debs-${{ hashFiles('renpy-build/tasks/sysroot.py') }}
 
       - name: Apply the opt-in builder patch
         run: |
