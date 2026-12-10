@@ -15,23 +15,14 @@ def main() -> None:
     builder = Path(os.environ["RENPY_BUILD_DIR"]).resolve()
     rust_source = repo / "ci" / "rust-integration" / "abi_probe.rs"
 
-    cross_cc = shutil.which("aarch64-linux-gnu-gcc")
-    if not cross_cc:
-        raise SystemExit("The AArch64 GCC cross toolchain is required to provide a compatible sysroot.")
-
     for tool in ("clang-22", "clang++-22", "llvm-ar-22", "llvm-readelf-22", "lld-22", "ccache"):
         if not shutil.which(tool):
             raise SystemExit(f"The release-builder LLVM tool is missing: {tool}")
 
-    sysroot_value = subprocess.check_output([cross_cc, "-print-sysroot"], text=True).strip()
-    sysroot = Path(sysroot_value) if sysroot_value and sysroot_value != "/" else Path("/usr/aarch64-linux-gnu")
-    if not (sysroot / "include").is_dir() or not (sysroot / "lib").is_dir():
-        raise SystemExit(f"The AArch64 cross sysroot is incomplete: {sysroot}")
-
     sys.path.insert(0, str(builder))
     from renpybuild.context import Context
-    from renpybuild.run import build_environment
     from tasks.librenpy import build
+    from tasks.sysroot import install_linux
 
     with tempfile.TemporaryDirectory(prefix="rustyren-linux-aarch64-librenpy-") as temporary:
         root = Path(temporary)
@@ -53,24 +44,42 @@ def main() -> None:
         extensions = root / "extensions"
         extensions.mkdir()
         (extensions / "Setup").write_text("", encoding="utf-8")
-        brotli = root / "source" / "brotli"
+        source = root / "source"
+        brotli = source / "brotli"
         brotli.mkdir(parents=True)
         (brotli / "Setup").write_text("", encoding="utf-8")
+        # install_linux() resolves this helper relative to Context.root/source,
+        # not relative to the checked-out renpy-build repository.
+        shutil.copy2(builder / "source" / "make_links_relative.py", source)
 
         os.environ["RENPY_RUST_SOURCE"] = str(rust_source)
         os.environ["RENPY_RUST_TARGETS"] = "linux/aarch64"
 
+        # Keep the builder's temporary state under renpy-build/tmp so the
+        # debootstrap package cache can be reused by GitHub Actions.
+        os.environ["RENPY_BUILD_TMP"] = str(builder / "tmp" / "rustyren-linux-aarch64")
         context = Context("linux", "aarch64", root, argparse.Namespace())
         context.set_names("arch", "build", "librenpy")
-        # Exercise the builder's own Clang/LLVM command construction. The
-        # final LLD probe below is freestanding; the GCC cross linker separately
-        # verifies a conventional Linux executable against the installed sysroot.
-        build_environment(context)
-        (context.install / "lib").mkdir(parents=True, exist_ok=True)
 
+        # Invoke the exact Jammy sysroot task used by renpy-build. This sets
+        # context.sysroot through build_environment and populates it via
+        # debootstrap, rather than borrowing the runner's cross-GCC sysroot.
+        install_linux(context)
+        sysroot = Path(context.get("sysroot"))
+        required = (
+            sysroot / "usr/include/stdio.h",
+            sysroot / "usr/lib/aarch64-linux-gnu/Scrt1.o",
+            sysroot / "usr/lib/aarch64-linux-gnu/crti.o",
+            sysroot / "usr/lib/aarch64-linux-gnu/libc.so",
+        )
+        missing = [str(path) for path in required if not path.exists()]
+        if missing:
+            raise SystemExit(f"Ren'Py Jammy AArch64 sysroot is missing required development files: {missing}")
+
+        (context.install / "lib").mkdir(parents=True, exist_ok=True)
         print(f"Release-builder C compiler: {context.environ['CC']}")
         print(f"Release-builder archiver: {context.environ['AR']}")
-        print(f"AArch64 sysroot: {sysroot}")
+        print(f"Ren'Py Jammy AArch64 sysroot: {sysroot}")
 
         build(context)
 
@@ -102,9 +111,6 @@ int PyImport_ExtendInittab(struct _inittab *entries)
                 "-std=c11",
                 "-O2",
                 "-fPIE",
-                "-nostdlib",
-                "-static",
-                "-Wl,-e,main",
                 "-Wl,--no-undefined",
                 "-I",
                 str(renpy_src),
@@ -120,31 +126,8 @@ int PyImport_ExtendInittab(struct _inittab *entries)
             check=True,
         )
 
-        # Also verify the archive links as a conventional Linux executable
-        # with the distribution cross toolchain and its CRT/libc development files.
-        gcc_executable = root / "rustyren-linux-aarch64-gcc-probe"
-        subprocess.run(
-            [
-                cross_cc,
-                "-std=c11",
-                "-O2",
-                "-fPIE",
-                "-I",
-                str(renpy_src),
-                str(repo / "ci" / "rust-integration" / "abi_probe_main.c"),
-                str(repo / "ci" / "rust-integration" / "abi_probe_wrapper.c"),
-                str(python_stub),
-                "-Wl,--whole-archive",
-                str(archive),
-                "-Wl,--no-whole-archive",
-                "-o",
-                str(gcc_executable),
-            ],
-            check=True,
-        )
-
         readelf = shlex.split(context.environ["READELF"])[0]
-        for executable in (clang_executable, gcc_executable):
+        for executable in (clang_executable,):
             header = subprocess.check_output([readelf, "-h", str(executable)], text=True)
             for expected in ("ELF64", "little endian", "AArch64"):
                 if expected not in header:
@@ -155,9 +138,8 @@ int PyImport_ExtendInittab(struct _inittab *entries)
 
         print("PASS: release-builder Clang 22 compiled the AArch64 C wrapper.")
         print("PASS: release-builder LLVM archiver included the matching Rust object.")
-        print("PASS: release-builder Clang 22 and LLD linked a freestanding AArch64 ELF.")
-        print("PASS: the same archive linked with the AArch64 GCC toolchain and Linux CRT/libc.")
-        print("NOTE: Cross-compiled executables are inspected, not run on the x86_64 runner.")
+        print("PASS: release-builder Clang 22 and LLD linked against the actual Ren'Py Jammy AArch64 sysroot.")
+        print("NOTE: The cross-compiled executable is inspected, not run on the x86_64 runner.")
 
 
 if __name__ == "__main__":
