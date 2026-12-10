@@ -101,6 +101,11 @@ def measure(source: str, mode: str, remove_locations: bool, fixer_type, rust: bo
 
 
 def main() -> None:
+    import renpy
+
+    # Match the pytest conftest startup path before importing engine modules.
+    renpy.import_all()
+
     from renpy.astsupport import _rust_hash_backend_enabled
     from renpy.python import LocationFixer
 
