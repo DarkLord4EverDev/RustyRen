@@ -15,7 +15,7 @@
 - A CI-only `no_std` Rust/C ABI probe now passes: the host object links through a C wrapper in a `librenpy`-shaped archive, and object generation succeeds for all 11 non-host targets in the official matrix. See [research 0003](research/0003-rust-build-integration.md).
 - This proves object generation and host archive linking only. Cross-target linking and actual `renpy-build` integration remain unproven. No engine Rust code or Cargo workspace has been added.
 - A task-level probe now applies an opt-in patch to pinned `renpy-build` commit `6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8`, invokes the real `tasks.librenpy.build` task, verifies the Rust object is in `librenpy.a`, and links/runs a C ABI executable. See [research 0004](research/0004-renpy-build-archive-audit.md) and [run 48628922003](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48628922003).
-- This proves the real archive task on Linux x86_64 only. The patch is opt-in per target via `RENPY_RUST_SOURCE` and `RENPY_RUST_TARGETS`; unselected targets keep the Cython path. Android, Apple, Windows, Emscripten final linking, and packaged runtime compatibility remain unproven.
+- The task harness also verifies that a non-selected `linux/aarch64` target omits the Rust object when only `linux/x86_64` is enabled. Both Rust probe workflows now pin Rust 1.100.1. The actual archive/link proof remains Linux x86_64 only; Android, Apple, Windows, Emscripten final linking, and packaged runtime compatibility remain unproven.
 - The builder is a separate `renpy/renpy-build` repository, so RustyRen alone cannot change official builder behavior. A decision on an upstream contribution versus a maintained builder fork is still required before production release integration.
 
 ## Repository and upstream
