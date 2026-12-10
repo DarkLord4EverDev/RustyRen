@@ -63,3 +63,88 @@ jobs:
         env:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
         run: python ci/renpy-build/test_librenpy_task.py
+
+  android-arm64-archive:
+    name: Actual librenpy task - Android arm64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out RustyRen
+        uses: actions/checkout@v4
+
+      - name: Check out pinned renpy-build
+        uses: actions/checkout@v4
+        with:
+          repository: renpy/renpy-build
+          ref: 6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8
+          path: renpy-build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install builder Python dependencies
+        run: python -m pip install jinja2 requests
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android Rust target
+        id: android-rust-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-linux-android
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-aarch64-linux-android
+
+      - name: Install Android Rust target on cache miss
+        if: steps.android-rust-cache.outputs.cache-hit != 'true'
+        run: rustup target add aarch64-linux-android
+
+      - name: Prepare NDK cache directory
+        run: mkdir -p ~/.cache
+
+      - name: Cache Android NDK r29 archive
+        id: ndk-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/android-ndk-r29-linux.zip
+          key: android-ndk-r29-29.0.14206865-87e2bb7e9be5d6a1c6cdf5ec40dd4e0c6d07c30b
+
+      - name: Download Android NDK r29 on cache miss
+        if: steps.ndk-cache.outputs.cache-hit != 'true'
+        run: |
+          curl --proto '=https' --tlsv1.2 --retry 10 --retry-connrefused \
+            --location --silent --show-error --fail \
+            https://dl.google.com/android/repository/android-ndk-r29-linux.zip \
+            --output ~/.cache/android-ndk-r29-linux.zip
+
+      - name: Verify Android NDK checksum
+        run: |
+          echo "87e2bb7e9be5d6a1c6cdf5ec40dd4e0c6d07c30b  $HOME/.cache/android-ndk-r29-linux.zip" \
+            | sha1sum --check
+
+      - name: Extract Android NDK
+        run: |
+          mkdir -p renpy-build/tmp/cross.android
+          unzip -q ~/.cache/android-ndk-r29-linux.zip -d renpy-build/tmp/cross.android
+
+      - name: Apply the opt-in builder patch
+        run: |
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+
+      - name: Exercise Android arm64 archive and final link
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+          ANDROID_NDK_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.android/android-ndk-r29
+        run: python ci/renpy-build/test_librenpy_android.py
