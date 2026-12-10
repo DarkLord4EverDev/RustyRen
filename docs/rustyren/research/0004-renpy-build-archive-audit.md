@@ -138,11 +138,27 @@ This proves the actual builder task can carry a Rust object through its archive 
 
 The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-separated `RENPY_RUST_TARGETS` list (for example, `linux/x86_64`). Only listed target/architecture pairs compile the Rust object; the non-selected-target fallback behavior is now covered by the same CI harness. Other targets retain the existing Cython path; in particular, web/WASM remains on Cython unless explicitly selected after a separate Emscripten final-link test. Both Rust probe workflows pin Rust 1.100.1 so target caches and object output are reproducible. The generic Setup parser is unchanged.
 
+
+### Android arm64 archive and final-link result
+
+The Android arm64 job now exercises the same pinned builder task using the builder's own target environment:
+
+- Workflow run: [48631428158](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48631428158).
+- Rust target: `aarch64-linux-android`, with Rust 1.100.1.
+- C compiler: NDK r29 `aarch64-linux-android21-clang`.
+- Archiver: the same NDK's `llvm-ar`.
+- Target API: 21.
+- Final-link page-size setting: `-Wl,-z,max-page-size=16384`.
+
+The test invoked the actual `tasks.librenpy.build` task, confirmed that both `inittab.o` and `rustyren_rust_probe.o` were in `librenpy.a`, then linked the whole archive into an AArch64 Android executable. It checked the Rust/C ABI behavior at link time and verified the resulting ELF architecture and 16 KB LOAD alignment. The executable was **not run** because the GitHub runner is not an Android device/emulator.
+
+The NDK archive's published SHA-1 was verified before extraction. Both the NDK archive and Android Rust target standard library were saved in GitHub Actions caches after the successful run. The normal Ren'Py CI remains unaffected by the NDK download.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
-2. [ ] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
-3. [ ] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
+2. [x] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
+3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
 4. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
 5. Verify Windows LLVM-MinGW archive and final-link behavior.
 6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
@@ -150,4 +166,4 @@ The patch is explicitly opt-in through both `RENPY_RUST_SOURCE` and a comma-sepa
 
 ## Recommendation
 
-The archive integration is technically plausible and narrowly scoped, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested first on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The archive integration is technically plausible and narrowly scoped, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
