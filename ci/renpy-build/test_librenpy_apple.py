@@ -91,9 +91,9 @@ def main() -> None:
             context.env("CXX", f"{clang} {compiler_flags}")
             darwin_ar = root / "darwin-ar"
             darwin_ar.write_text(
-                "#!/bin/sh\\n"
-                "if [ \\"$1\\" = \\"--format=darwin\\" ]; then shift; fi\\n"
-                "exec /usr/bin/ar \\"$@\\"\\n",
+                "#!/bin/sh\n"
+                "if [ \"$1\" = \"--format=darwin\" ]; then shift; fi\n"
+                "exec /usr/bin/ar \"$@\"\n",
                 encoding="utf-8",
             )
             darwin_ar.chmod(0o755)
