@@ -1,6 +1,7 @@
 # Research 0005: logical-line scanner boundary
 
 **Status:** Baseline and compatibility investigation; no Rust boundary accepted yet  
+**Upstream source baseline:** `17004727c7f7f7fb48a3b010d60eeb3a20db01f9`  
 **Fork baseline commit:** `c629e8f75746000b17cd76ee9f2c232e06c9a599`  
 **Files inspected:** `renpy/lexer.py`, `renpy/lexersupport.pyx`, `renpy/parser.py`, `testcases/pytests/test_lexer.py`, `testcases/pytests/test_parser.py`, `ci/benchmarks/profile_script_compile.py`
 
