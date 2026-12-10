@@ -236,6 +236,19 @@ jobs:
         if: needs.changes.outputs.benchmark == 'true'
         run: uv run --no-sync python ci/benchmarks/profile_script_compile.py
 
+      - name: Benchmark logical-line scanner
+        if: needs.changes.outputs.benchmark == 'true'
+        run: uv run --no-sync python ci/benchmarks/benchmark_logical_lines.py
+
+      - name: Upload logical-line benchmark results
+        if: always() && needs.changes.outputs.benchmark == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renpy-logical-lines-benchmark-${{ github.sha }}
+          path: tmp/renpy-logical-lines-benchmark/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Upload script compilation profile
         if: always() && needs.changes.outputs.benchmark == 'true'
         uses: actions/upload-artifact@v4
