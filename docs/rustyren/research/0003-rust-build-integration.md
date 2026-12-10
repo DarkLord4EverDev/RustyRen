@@ -121,7 +121,7 @@ Before the FNV implementation begins, the integration spike must answer all of t
 
 The first integration probe is implemented under `ci/rust-integration/`. It is deliberately independent of engine code and has no Cargo dependencies.
 
-- Workflow: [Rust Integration Probe](../../.github/workflows/rust-integration-probe.yml).
+- Workflow: [Rust Integration Probe](../../../.github/workflows/rust-integration-probe.yml).
 - Successful run: [48624154188](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48624154188).
 - The host probe compiled a `no_std` Rust object, archived it beside a C wrapper in a `librenpy`-shaped static archive, linked a C executable, and verified normal and wrapping `u32` results.
 - Cross-target object generation passed for all 11 non-host targets in the official matrix: Linux aarch64; Windows x86_64; macOS x86_64/arm64; Android x86_64/arm64/armv7; iOS device/simulator x86_64/arm64; and Emscripten/WASM.
