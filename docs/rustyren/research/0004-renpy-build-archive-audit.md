@@ -169,12 +169,33 @@ The test invoked the actual `tasks.librenpy.build` task, confirmed `inittab.o` a
 
 The LLVM-MinGW release asset does not publish a digest in the GitHub release metadata. The workflow pins the immutable release tag and exact asset URL, checks the published byte size (88,422,244 bytes), and caches the archive. This is weaker than the checksum-verified Android NDK download and should be improved if upstream publishes a checksum.
 
+
+### Apple Xcode SDK archive and link results
+
+The macOS runner completed the actual `tasks.librenpy.build` task and linked the Rust/C archive for all five Apple targets using Xcode 16.4:
+
+- Workflow run: [48635875656](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48635875656).
+- macOS SDK: 15.5; iPhoneOS and iOS Simulator SDKs: 18.5.
+- macOS: x86_64 and arm64.
+- iOS: device arm64, simulator arm64, and simulator x86_64.
+
+For each target, the task archived `inittab.o` and `rustyren_rust_probe.o`; Xcode linked the whole archive into a Mach-O executable. `lipo` and `vtool`/load-command inspection confirmed the expected architecture and platform. These executables were **not run**.
+
+This is an Xcode SDK ABI/link probe, not validation of the release builder's osxcross SDK archives or its own Apple compiler flags. The test deliberately supplies explicit Xcode `-arch` and SDK flags. It also logs the builder's current `host_platform` values:
+
+- `mac/arm64`: `arm-apple-darwin21.6.0`
+- `ios/arm64` and `ios/sim-arm64`: `arm-apple-darwin`
+
+Those are not explicit AArch64 triples. The Rust/C ABI link passes with Xcode's explicit arm64 flags, but the pinned release builder's Apple arm64 compiler mapping remains a blocker until corrected and tested with its intended toolchain.
+
+There is a second compatibility mismatch on macOS x86_64: Rust 1.100.1's target minimum is macOS 10.12, while the pinned builder still links C objects with `-mmacosx-version-min=10.10`. The link succeeds with a warning, but this does not establish runtime compatibility on macOS 10.10. Preserve the existing Cython implementation on macOS x86_64 unless the project explicitly raises its deployment floor to 10.12.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
 2. [x] Build and archive a target-matched Rust object through the actual `librenpy` task for Android arm64.
 3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
-4. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
+4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets. Still resolve the release builder's osxcross arm64 host-triple mapping and macOS x86_64 deployment-floor mismatch.
 5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
 6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
 7. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
