@@ -15,10 +15,6 @@ def main() -> None:
     builder = Path(os.environ["RENPY_BUILD_DIR"]).resolve()
     rust_source = repo / "ci" / "rust-integration" / "abi_probe.rs"
 
-    cross_cc = shutil.which("aarch64-linux-gnu-gcc")
-    if not cross_cc:
-        raise SystemExit("The AArch64 GCC cross toolchain is required to provide a compatible sysroot.")
-
     for tool in ("clang-22", "clang++-22", "llvm-ar-22", "llvm-readelf-22", "lld-22", "ccache"):
         if not shutil.which(tool):
             raise SystemExit(f"The release-builder LLVM tool is missing: {tool}")
@@ -48,9 +44,13 @@ def main() -> None:
         extensions = root / "extensions"
         extensions.mkdir()
         (extensions / "Setup").write_text("", encoding="utf-8")
-        brotli = root / "source" / "brotli"
+        source = root / "source"
+        brotli = source / "brotli"
         brotli.mkdir(parents=True)
         (brotli / "Setup").write_text("", encoding="utf-8")
+        # install_linux() resolves this helper relative to Context.root/source,
+        # not relative to the checked-out renpy-build repository.
+        shutil.copy2(builder / "source" / "make_links_relative.py", source)
 
         os.environ["RENPY_RUST_SOURCE"] = str(rust_source)
         os.environ["RENPY_RUST_TARGETS"] = "linux/aarch64"
