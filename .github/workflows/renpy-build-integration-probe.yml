@@ -307,3 +307,96 @@ jobs:
         env:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
         run: python ci/renpy-build/test_librenpy_apple.py
+
+  web-wasm-archive:
+    name: Emscripten WebAssembly archive and runtime probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out RustyRen
+        uses: actions/checkout@v4
+
+      - name: Check out pinned renpy-build
+        uses: actions/checkout@v4
+        with:
+          repository: renpy/renpy-build
+          ref: 6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8
+          path: renpy-build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install builder Python dependencies
+        run: python -m pip install jinja2 requests
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WebAssembly Rust target
+        id: wasm-rust-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/wasm32-unknown-emscripten
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-wasm32-unknown-emscripten
+
+      - name: Install WebAssembly Rust target on cache miss
+        if: steps.wasm-rust-cache.outputs.cache-hit != 'true'
+        run: rustup target add wasm32-unknown-emscripten
+
+      - name: Restore Emscripten 5.0.2 SDK cache
+        id: emsdk-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            renpy-build/tmp/cross.web-wasm
+            renpy-build/tmp/emscripten-cache
+          key: emsdk-5.0.2-${{ runner.os }}-renpy-v1
+
+      - name: Install Emscripten 5.0.2 on cache miss
+        id: install-emsdk
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p renpy-build/tmp
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git \
+            renpy-build/tmp/cross.web-wasm
+          cd renpy-build/tmp/cross.web-wasm
+          ./emsdk install 5.0.2
+          ./emsdk activate 5.0.2
+
+      - name: Verify Emscripten SDK
+        run: |
+          renpy-build/tmp/cross.web-wasm/emsdk list
+          renpy-build/tmp/cross.web-wasm/upstream/emscripten/emcc --version
+
+      - name: Apply the opt-in builder patch
+        run: |
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+
+      - name: Exercise WebAssembly archive, final link, and Node runtime
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+          EMSDK_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.web-wasm
+          EMSCRIPTEN_CACHE: ${{ github.workspace }}/renpy-build/tmp/emscripten-cache
+        run: python ci/renpy-build/test_librenpy_web.py
+
+      - name: Save Emscripten SDK cache
+        if: always() && steps.install-emsdk.outcome == 'success' && steps.emsdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            renpy-build/tmp/cross.web-wasm
+            renpy-build/tmp/emscripten-cache
+          key: emsdk-5.0.2-${{ runner.os }}-renpy-v1
+
