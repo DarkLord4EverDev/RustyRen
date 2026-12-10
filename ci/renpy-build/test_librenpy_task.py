@@ -16,7 +16,7 @@ def main() -> None:
     rust_source = repo / "rust" / "src" / "lib.rs"
 
     if not rust_source.is_file():
-        raise SystemExit(f"Rust probe source not found: {rust_source}")
+        raise SystemExit(f"Rust source file not found: {rust_source}")
 
     sys.path.insert(0, str(builder))
 
