@@ -150,7 +150,7 @@ int PyImport_ExtendInittab(struct _inittab *entries)
                 if expected not in header:
                     raise SystemExit(
                         f"Expected an ELF64 little-endian AArch64 Linux executable; "
-                        f"missing {expected!r}:\\n{header}"
+                        f"missing {expected!r}:\n{header}"
                     )
 
         print("PASS: release-builder Clang 22 compiled the AArch64 C wrapper.")
