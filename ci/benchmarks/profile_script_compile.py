@@ -7,11 +7,12 @@ Ren'Py bootstrap/compile/lint path after native extensions have been built.
 
 from __future__ import annotations
 
+import cProfile
 import os
 from pathlib import Path
 import platform
 import pstats
-import subprocess
+import runpy
 import sys
 import time
 
@@ -30,39 +31,30 @@ def main() -> None:
     script_files = sorted(GAME.rglob("*.rpy"))
     corpus_bytes = sum(path.stat().st_size for path in script_files)
 
-    env = os.environ.copy()
-    env.setdefault("SDL_VIDEODRIVER", "dummy")
-    env.setdefault("SDL_AUDIODRIVER", "dummy")
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 
-    command = [
-        sys.executable,
-        "-m",
-        "cProfile",
-        "-o",
-        str(profile_path),
-        str(ROOT / "renpy.py"),
-        "--compile",
-        str(GAME),
-        "lint",
-    ]
+    script_path = ROOT / "renpy.py"
+    sys.argv = [str(script_path), "--compile", str(GAME), "lint"]
 
+    profiler = cProfile.Profile()
     started = time.perf_counter()
-    result = subprocess.run(
-        command,
-        cwd=ROOT,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+
+    try:
+        profiler.enable()
+        try:
+            # runpy installs a temporary __main__ module for renpy.py. Ren'Py
+            # expects path_to_gamedir and the other launcher hooks on that
+            # module, which the cProfile command-line runner does not provide.
+            runpy.run_path(str(script_path), run_name="__main__")
+        except SystemExit as exc:
+            if exc.code not in (None, 0):
+                raise
+    finally:
+        profiler.disable()
+        profiler.dump_stats(str(profile_path))
+
     elapsed = time.perf_counter() - started
-
-    if result.returncode:
-        sys.stderr.write(result.stdout[-12000:])
-        sys.stderr.write(result.stderr[-12000:])
-        raise SystemExit(f"Ren'Py compile/lint profiling command failed: {result.returncode}")
-
     stats = pstats.Stats(str(profile_path))
     rows = []
 
