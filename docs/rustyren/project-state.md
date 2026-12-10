@@ -6,7 +6,7 @@
 
 ## Current migration assessment
 
-- Research notes: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md) and [0003 — Rust build integration](research/0003-rust-build-integration.md).
+- Research notes: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md), [0003 — Rust build integration](research/0003-rust-build-integration.md), and [0004 — Real renpy-build archive audit](research/0004-renpy-build-archive-audit.md).
 - The user approved the sequence: cross-platform build integration and CI optimization first; FNV implementation second.
 - First migration candidate remains stable FNV-1a `hash32` / `hash64` in `renpy/astsupport.pyx`.
 - No Cargo workspace, Rust source, or engine code has been added. The existing Cython implementation remains authoritative.
@@ -14,6 +14,7 @@
 - The release builder's `tasks/librenpy.py` compiles Setup-listed C/C++ sources into objects and archives them into `librenpy.a`. Its extension documentation describes C-source extensions for desktop/mobile targets and excludes web; web has a separate Emscripten Cython task.
 - A CI-only `no_std` Rust/C ABI probe now passes: the host object links through a C wrapper in a `librenpy`-shaped archive, and object generation succeeds for all 11 non-host targets in the official matrix. See [research 0003](research/0003-rust-build-integration.md).
 - This proves object generation and host archive linking only. Cross-target linking and actual `renpy-build` integration remain unproven. No engine Rust code or Cargo workspace has been added.
+- The real release-builder audit confirms that `tasks/librenpy.py` can accept a Rust object at the archive stage, but its current Setup parser only compiles C/C++ sources. The builder is a separate `renpy/renpy-build` repository, so RustyRen alone cannot change this integration point. A minimal opt-in builder patch and a decision on upstream contribution versus a maintained builder fork are required before production integration.
 
 ## Repository and upstream
 
@@ -122,4 +123,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Extend the probe into the real `renpy-build` archive flow and verify cross-target linking, beginning with Android arm64 and Apple device/simulator targets. Establish the web/WASM fallback policy. Keep the existing apt, uv, and ccache optimizations intact. Only after those integration gates pass should the reversible FNV parity prototype begin, with the Cython implementation retained as fallback. All required work remains in GitHub; no local device/compiler setup is required.
+Prepare a minimal opt-in patch for a pinned `renpy-build` revision, without changing Ren'Py engine files. First validate the actual archive task on Linux x86_64 and Android arm64, then expand to Apple, Windows, and Emscripten link/package tests. Decide whether to contribute the patch upstream or maintain a RustyRen builder fork before using it for releases. Keep Cython authoritative and retain the web fallback until Emscripten compatibility is proven. Only after those integration gates pass should the reversible FNV parity prototype begin. All required work remains in GitHub; no local device/compiler setup is required.
