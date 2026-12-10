@@ -1,0 +1,103 @@
+name: Rust Integration Probe
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "ci/rust-integration/**"
+      - ".github/workflows/rust-integration-probe.yml"
+  push:
+    branches:
+      - master
+    paths:
+      - "ci/rust-integration/**"
+      - ".github/workflows/rust-integration-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-integration-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  host-archive-link:
+    name: Host Rust object and static archive link
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Compile Rust object
+        run: |
+          rustc --edition=2021 --crate-type lib --emit=obj \
+            -C panic=abort -C opt-level=2 \
+            ci/rust-integration/abi_probe.rs \
+            -o abi_probe_rust.o
+
+      - name: Build the same object archive shape used by Ren'Py
+        run: |
+          cc -std=c11 -O2 -c ci/rust-integration/abi_probe_wrapper.c -o abi_probe_wrapper.o
+          ar crs librenpy-probe.a abi_probe_rust.o abi_probe_wrapper.o
+          cc -std=c11 -O2 ci/rust-integration/abi_probe_main.c librenpy-probe.a -o abi_probe
+          ./abi_probe
+
+  cross-target-objects:
+    name: Rust object - ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - x86_64-unknown-linux-gnu
+          - aarch64-unknown-linux-gnu
+          - x86_64-pc-windows-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-linux-android
+          - aarch64-linux-android
+          - armv7-linux-androideabi
+          - aarch64-apple-ios
+          - x86_64-apple-ios
+          - aarch64-apple-ios-sim
+          - wasm32-unknown-emscripten
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache target standard library
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/${{ matrix.target }}
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-${{ matrix.target }}
+
+      - name: Install Rust target
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Compile target object
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          rustc --edition=2021 --crate-type lib --emit=obj \
+            -C panic=abort -C opt-level=2 \
+            --target "$TARGET" \
+            ci/rust-integration/abi_probe.rs \
+            -o "abi_probe-$TARGET.o"
+          file "abi_probe-$TARGET.o"
