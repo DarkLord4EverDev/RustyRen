@@ -30,7 +30,7 @@ def main() -> None:
     sys.path.insert(0, str(builder))
     from renpybuild.context import Context
     from tasks.librenpy import build as build_librenpy
-    from tasks.renpython import link_linux
+    from tasks.renpython import build as build_renpython, link_linux
 
     with tempfile.TemporaryDirectory(prefix="rustyren-renpython-link-") as temporary:
         root = Path(temporary)
@@ -147,10 +147,12 @@ int PyImport_ExtendInittab(struct _inittab *entries) { (void) entries; return 0;
         context.var("dlpa", distlib)
         context.env("CC", "cc")
         context.env("CXX", "c++")
+        context.env("CFLAGS", "-O2 -fPIC")
         context.env("CDFLAGS", "-O2")
         context.env("LDFLAGS", f"-L{install_lib}")
         context.env("STRIP", "strip")
 
+        build_renpython(context)
         link_linux(context)
 
         build_dir = Path(context.build)
