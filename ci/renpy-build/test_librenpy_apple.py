@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import io
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 
 
@@ -49,6 +51,79 @@ def make_fixture(root: Path, builder: Path) -> Path:
     return renpy_src
 
 
+def write_sdk_archive(path: Path, mode: str, sdk_name: str, *, include_tbd: bool = False) -> None:
+    with tarfile.open(path, mode) as archive:
+        directory = tarfile.TarInfo(f"{sdk_name}/")
+        directory.type = tarfile.DIRTYPE
+        archive.addfile(directory)
+
+        settings = tarfile.TarInfo(f"{sdk_name}/SDKSettings.plist")
+        settings_data = b"<plist><dict/></plist>\\n"
+        settings.size = len(settings_data)
+        archive.addfile(settings, io.BytesIO(settings_data))
+
+        if include_tbd:
+            tbd = tarfile.TarInfo(f"{sdk_name}/usr/lib/libfixture.tbd")
+            tbd_data = b"targets: [ arm64-ios, arm64e-ios, arm64e.x1-ios ]\\n"
+            tbd.size = len(tbd_data)
+            archive.addfile(tbd, io.BytesIO(tbd_data))
+
+
+def exercise_builder_sdk_tasks(builder: Path) -> None:
+    from renpybuild.context import Context
+    from tasks.toolchain import build_ios, build_ios_sim, build_mac
+
+    with tempfile.TemporaryDirectory(prefix="rustyren-apple-sdk-tasks-") as temporary:
+        root = Path(temporary)
+        tars = root / "tars"
+        tars.mkdir()
+
+        write_sdk_archive(tars / "MacOSX12.3.sdk.tar.bz2", "w:bz2", "MacOSX.sdk")
+        write_sdk_archive(
+            tars / "iPhoneOS.sdk.tar.gz",
+            "w:gz",
+            "iPhoneOS.sdk",
+            include_tbd=True,
+        )
+        write_sdk_archive(
+            tars / "iPhoneSimulator.sdk.tar.gz",
+            "w:gz",
+            "iPhoneSimulator.sdk",
+        )
+
+        def run_task(platform: str, arch: str, name: str, function, sdk_name: str) -> Path:
+            context = Context(platform, arch, root, argparse.Namespace())
+            context.set_names("cross", name, "toolchain")
+            function(context)
+
+            cross = Path(context.expand("{{ cross }}"))
+            sdk_link = cross / "sdk"
+            if not sdk_link.is_symlink() or os.readlink(sdk_link) != sdk_name:
+                raise SystemExit(
+                    f"{platform}/{arch}: expected SDK link sdk -> {sdk_name}, "
+                    f"got {os.readlink(sdk_link) if sdk_link.is_symlink() else 'no symlink'}"
+                )
+            if not (cross / sdk_name).is_dir():
+                raise SystemExit(f"{platform}/{arch}: extracted SDK directory is missing")
+            return cross
+
+        for arch in ("x86_64", "arm64"):
+            run_task("mac", arch, "build_mac", build_mac, "MacOSX.sdk")
+
+        ios_sdk = run_task("ios", "arm64", "build_ios", build_ios, "iPhoneOS.sdk")
+        rewritten = (ios_sdk / "iPhoneOS.sdk" / "usr" / "lib" / "libfixture.tbd").read_text(
+            encoding="utf-8"
+        )
+        if "[ arm64-ios, arm64e-ios ]" not in rewritten or "arm64e.x1-ios" in rewritten:
+            raise SystemExit(f"iOS SDK compatibility rewrite was not applied: {rewritten}")
+
+        for arch in ("sim-arm64", "sim-x86_64"):
+            run_task("ios", arch, "build_ios_sim", build_ios_sim, "iPhoneSimulator.sdk")
+
+    print("PASS: pinned renpy-build macOS, iOS, and iOS Simulator SDK tasks unpacked their expected archive layouts.")
+    print("PASS: the iOS SDK task applied its arm64e.x1-ios compatibility rewrite.")
+
+
 def main() -> None:
     repo = Path(__file__).resolve().parents[2]
     builder = Path(os.environ["RENPY_BUILD_DIR"]).resolve()
@@ -57,6 +132,10 @@ def main() -> None:
     sys.path.insert(0, str(builder))
     from renpybuild.context import Context
     from tasks.librenpy import build
+
+    # Exercise the exact pinned builder SDK extraction tasks with small,
+    # deterministic archive fixtures. The link probes below use real Xcode SDKs.
+    exercise_builder_sdk_tasks(builder)
 
     clang = Path(run_checked(["xcrun", "--find", "clang"]))
     ar = Path("/usr/bin/ar")
