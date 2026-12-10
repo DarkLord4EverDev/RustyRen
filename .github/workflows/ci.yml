@@ -72,19 +72,19 @@ jobs:
           echo "comprehensive=false" >> "$GITHUB_OUTPUT"
           git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > changed-files.txt
 
-          if grep -Eq '\\.py$' changed-files.txt; then
+          if grep -Eq '\.py$' changed-files.txt; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(renpy/.*\\.(pyx|pxd|c|h)|src/|module/|setup\\.py$|run\\.sh$|pyproject\\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\\.py$|testcases/pytests/|ci/native-packages\\.txt$|\\.github/workflows/)' changed-files.txt; then
+          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\.py$|testcases/pytests/|ci/native-packages\.txt$|\.github/workflows/)' changed-files.txt; then
             echo "native=true" >> "$GITHUB_OUTPUT"
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(Cargo\\.toml|Cargo\\.lock|rust/|crates/)' changed-files.txt; then
+          if grep -Eq '^(Cargo\.toml|Cargo\.lock|rust/|crates/)' changed-files.txt; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
