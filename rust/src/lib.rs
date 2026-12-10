@@ -291,8 +291,8 @@ unsafe fn set_start_location(
     column: isize,
 ) -> Result<(isize, isize), ()> {
     unsafe {
-        write_long_attribute(node, b"lineno\0".as_ptr().cast(), line)?;
-        write_long_attribute(node, b"col_offset\0".as_ptr().cast(), column)?;
+        write_long_attribute(node, c"lineno".as_ptr(), line)?;
+        write_long_attribute(node, c"col_offset".as_ptr(), column)?;
     }
 
     Ok((line, column))
@@ -305,8 +305,8 @@ unsafe fn set_end_location(
     column: isize,
 ) -> Result<(isize, isize), ()> {
     unsafe {
-        write_long_attribute(node, b"end_lineno\0".as_ptr().cast(), line)?;
-        write_long_attribute(node, b"end_col_offset\0".as_ptr().cast(), column)?;
+        write_long_attribute(node, c"end_lineno".as_ptr(), line)?;
+        write_long_attribute(node, c"end_col_offset".as_ptr(), column)?;
     }
 
     Ok((line, column))
