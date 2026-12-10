@@ -58,7 +58,7 @@ A weekly scheduled run, published release, or manual dispatch runs the full upst
 3. **Native extension build and parser tests** (Ubuntu 26.04)
    - Ubuntu 26.04 is required because Ubuntu 24.04's Noble repositories do not provide `libsdl3-dev` or `libsdl3-image-dev`.
    - Reads the apt dependency list from `ci/native-packages.txt`.
-   - Caches downloaded `.deb` files only, excluding apt's protected `partial` directory.
+   - Caches downloaded `.deb` files only, excluding apt's protected `partial` directory. The runner owns the archive directory before cache restore; the key rotates weekly and falls back to the latest compatible package cache.
    - Caches ccache objects under its default `~/.cache/ccache` directory; the cache is bounded to 300 MB and uses per-commit keys with restore prefixes.
    - Reuses uv's dependency cache, keyed from `pyproject.toml`.
    - Installs upstream development dependencies with `uv sync`.
@@ -84,7 +84,7 @@ The first optimized run (workflow run `48612764608`) also passed both jobs and a
 - The apt cache included `/var/cache/apt/archives/partial`, which caused the cache-save tar step to fail due to permissions.
 - The uv cache restored successfully (about 2 MB in the observed run).
 
-The corrected workflow run (`48615741496`) completed successfully. The apt cache saved about 86 MB of downloaded packages, and the ccache archive saved about 34 MB; the uv cache restored about 2 MB. The first ccache population reported 2 hits and 75 misses among 77 cacheable compiler calls (63 calls were uncacheable), so this is only an initial baseline, not proof of cross-run reuse. A follow-up run is being used to verify that the saved apt and ccache archives restore and that repeated compilation produces meaningful hits.
+The corrected workflow run (`48615741496`) completed successfully. The apt cache saved about 86 MB of downloaded packages, and the ccache archive saved about 34 MB; the uv cache restored about 2 MB. The first ccache population reported 2 hits and 75 misses among 77 cacheable compiler calls (63 calls were uncacheable). A follow-up run (`48617026778`) restored the ccache archive and produced 77/77 (100%) cache hits for the repeated native compilation; the native build and 14 parser tests passed again. The apt archive restore was attempted but failed because the cache action's runner user could not write into the root-owned `/var/cache/apt/archives` directory. The workflow is being updated to give the runner ownership before restore and rotate the apt cache key weekly, while retaining a restore prefix so a previous week's packages can be reused.
 
 The same run spent roughly 2.5 minutes installing native dependencies and roughly 2.5 minutes building native extensions. A prebuilt GHCR environment may reduce runner setup time, but it is not enabled yet: its Python 3.12 headers/runtime and compiled extensions must first be proven compatible in a reproducible image build. Avoid introducing a second unverified build environment merely to reduce workflow YAML.
 
@@ -101,12 +101,12 @@ The workflow does not package the launcher or prove complete game/runtime compat
 - [x] Detect and document missing SDL3 packages on Ubuntu 24.04.
 - [x] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
 - [x] Record the successful native baseline commands and results.
-- [x] Verify the corrected apt and ccache caches save successfully.
-- [ ] Verify both caches restore on a subsequent run and ccache produces useful compiler hits.
+- [x] Verify ccache saves, restores on a subsequent run, and produces 77/77 compiler-cache hits.
+- [ ] Verify the corrected apt cache restores successfully after fixing directory ownership and adding weekly rotation.
 - [ ] Verify change classification skips the native job for unrelated Python-only changes.
 - [ ] Verify scheduled/release full-suite validation.
 - [ ] Select the first Rust migration boundary based on dependency and compatibility research.
 
 ## Next step
 
-Verify the updated workflow on GitHub, including cache restoration and useful compiler hits. Validate the change classifier with a Python-only change and confirm the comprehensive scheduled/release suite. Once the workflow is stable, use its timings to decide whether a prebuilt GHCR image is worth maintaining. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Verify apt cache restoration after the permissions and weekly-rotation fix. Validate the change classifier with a Python-only change and confirm the comprehensive scheduled/release suite. Once the workflow is stable, use its timings to decide whether a prebuilt GHCR image is worth maintaining. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
