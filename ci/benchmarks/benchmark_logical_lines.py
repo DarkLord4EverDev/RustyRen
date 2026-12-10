@@ -18,6 +18,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 GAME = ROOT / "testcases" / "game"
+
+# Running this file directly puts ci/benchmarks on sys.path, not the repository
+# root. Add the root explicitly so the in-tree Ren'Py package is importable.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 REPEATS = 7
 
 
