@@ -144,6 +144,18 @@ mod tests {
     }
 
     #[test]
+    fn c_abi_handles_empty_invalid_and_null_inputs() {
+        unsafe {
+            assert_eq!(rustyren_hash32(core::ptr::null(), -1, 1), FNV32_OFFSET);
+            assert_eq!(rustyren_hash64(core::ptr::null(), -1, 1), FNV64_OFFSET);
+            assert_eq!(rustyren_hash32(core::ptr::null(), 1, 1), FNV32_OFFSET);
+            assert_eq!(rustyren_hash64(core::ptr::null(), 1, 1), FNV64_OFFSET);
+            assert_eq!(rustyren_hash32(core::ptr::null(), 0, 99), FNV32_OFFSET);
+            assert_eq!(rustyren_hash64(core::ptr::null(), 0, 99), FNV64_OFFSET);
+        }
+    }
+
+    #[test]
     fn c_abi_reads_all_cpython_unicode_kinds() {
         let ascii = [b'a'];
         let bmp = [0x00e9_u16];
