@@ -104,8 +104,12 @@ int PyImport_ExtendInittab(struct _inittab *entries)
         )
 
         header = subprocess.check_output([readelf, "-h", str(executable)], text=True)
-        if "AArch64" not in header:
-            raise SystemExit(f"Expected an AArch64 Linux executable, got:\n{header}")
+        for expected in ("ELF64", "little endian", "AArch64"):
+            if expected not in header:
+                raise SystemExit(
+                    f"Expected an ELF64 little-endian AArch64 Linux executable; "
+                    f"missing {expected!r}:\\n{header}"
+                )
 
         print("PASS: Linux aarch64 librenpy task archived the matching Rust object.")
         print("PASS: AArch64 cross linker linked the archive into an AArch64 ELF executable.")
