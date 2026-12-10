@@ -189,7 +189,9 @@ jobs:
 
       - name: Set up Rust toolchain for Rust-backed extension builds
         if: needs.changes.outputs.rust == 'true'
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
 
       - name: Build Ren'Py native extensions
         env:
