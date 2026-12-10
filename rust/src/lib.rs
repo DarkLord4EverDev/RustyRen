@@ -1,6 +1,8 @@
 #![cfg_attr(not(test), no_std)]
 
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::c_void;
+#[cfg(not(test))]
+use core::ffi::{c_char, c_int};
 use core::ptr;
 
 const FNV32_OFFSET: u32 = 0x811c9dc5;
@@ -237,7 +239,7 @@ unsafe fn read_long_attribute(object: *mut PyObject, name: *const c_char) -> Lon
         };
     }
 
-    let value = unsafe { PyOwned::new(value) }.expect("non-null Python object");
+    let value = PyOwned(value);
     let result = unsafe { PyLong_AsSsize_t(value.0) };
 
     if !unsafe { PyErr_Occurred() }.is_null() {
@@ -336,7 +338,7 @@ unsafe fn visit_ast_children(
             break;
         }
 
-        let child = unsafe { PyOwned::new(child) }.expect("non-null Python child");
+        let child = PyOwned(child);
         let child_end = unsafe {
             fix_ast_node(
                 child.0,
@@ -469,7 +471,7 @@ unsafe fn fix_ast_node(
         LongAttribute::Error => return Err(()),
     };
 
-    let end = unsafe {
+    let end = match unsafe {
         visit_ast_children(
             node,
             iter_child_nodes,
@@ -481,8 +483,10 @@ unsafe fn fix_ast_node(
             column,
             Some((end_line, end_column)),
         )?
-    }
-    .expect("location-bearing AST node has an end location");
+    } {
+        Some(end) => end,
+        None => return Err(()),
+    };
 
     unsafe {
         write_long_attribute(node, b"end_lineno\0".as_ptr().cast(), end.0)?;
