@@ -79,7 +79,7 @@ jobs:
                   .github/workflows/renpy-build-integration-probe.yml|ci/rust-integration/*|ci/renpy-build/patches/*)
                     all=true
                     ;;
-                  ci/renpy-build/test_librenpy_task.py|ci/renpy-build/test_renpython_linux.py)
+                  ci/renpy-build/test_librenpy_task.py|ci/renpy-build/test_renpython_linux.py|ci/renpy-build/test_librenpy_linux_aarch64.py)
                     linux=true
                     ;;
                   ci/renpy-build/test_librenpy_android.py)
@@ -145,6 +145,28 @@ jobs:
         with:
           toolchain: 1.100.1
 
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Linux AArch64 Rust target
+        id: linux-aarch64-rust-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-unknown-linux-gnu
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-aarch64-unknown-linux-gnu
+
+      - name: Install Linux AArch64 Rust target on cache miss
+        if: steps.linux-aarch64-rust-cache.outputs.cache-hit != 'true'
+        run: rustup target add aarch64-unknown-linux-gnu
+
+      - name: Install Linux AArch64 cross toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+
       - name: Apply the opt-in builder patch
         run: |
           git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
@@ -159,6 +181,11 @@ jobs:
         env:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
         run: python ci/renpy-build/test_renpython_linux.py
+
+      - name: Exercise Linux AArch64 archive and final link
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+        run: python ci/renpy-build/test_librenpy_linux_aarch64.py
 
   android-arm64-archive:
     needs: changes
@@ -197,16 +224,23 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Android Rust target
+      - name: Cache Android Rust targets
         id: android-rust-cache
         uses: actions/cache@v4
         with:
-          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-linux-android
-          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-aarch64-linux-android
+          path: |
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-linux-android
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/x86_64-linux-android
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/armv7-linux-androideabi
+          key: rust-android-targets-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-v1
 
-      - name: Install Android Rust target on cache miss
+      - name: Install Android Rust targets on cache miss
         if: steps.android-rust-cache.outputs.cache-hit != 'true'
-        run: rustup target add aarch64-linux-android
+        run: |
+          rustup target add \
+            aarch64-linux-android \
+            x86_64-linux-android \
+            armv7-linux-androideabi
 
       - name: Prepare NDK cache directory
         run: mkdir -p ~/.cache
@@ -241,7 +275,7 @@ jobs:
           git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
           git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
 
-      - name: Exercise Android arm64 archive and final link
+      - name: Exercise all Android ABI archive and final-link probes
         env:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
           ANDROID_NDK_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.android/android-ndk-r29
