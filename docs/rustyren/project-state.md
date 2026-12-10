@@ -18,20 +18,28 @@
 
 - The current upstream master source reports development version `8.99.99` in `setup.py` and `pyproject.toml`.
 - The project requires Python `>=3.12.8,<3.13`.
-- The native build uses Cython and platform libraries including SDL3, libpng, FFmpeg, Assimp, FreeType, HarfBuzz, and FriBidi.
-- Do not treat a Python syntax check as a complete Ren'Py build or engine test.
-- The initial CI workflow intentionally avoids compiling native extensions until the correct runner packages and build process are verified.
+- The upstream README documents Ubuntu/Debian build dependencies: a C/C++ toolchain, Python development headers, Assimp, FFmpeg development libraries, HarfBuzz, FreeType, FriBidi, SDL3, SDL3_image, libpng, and pkg-config.
+- `setup.py` generates Cython sources and compiles the native extension modules. The documented development workflow is `uv sync` followed by `./run.sh --build`; the latter builds without launching the graphical engine.
+- The CI native-build job uses the upstream dependency list and then runs the focused parser tests against the compiled extensions.
+- Do not treat a Python syntax check or a successful extension build alone as proof of complete game/runtime compatibility.
 
 ## GitHub Actions baseline
 
 Workflow: `.github/workflows/ci.yml`
 
-The first CI job runs on GitHub-hosted Ubuntu 24.04 with Python 3.12 and:
-1. Compiles Python sources under `renpy/`, `scripts/`, and `testcases/pytests/`.
-2. Runs the dependency-light upstream checksum test.
-3. Uses read-only repository permissions, a bounded job timeout, and cancellation of superseded runs.
+The workflow has two independent jobs on GitHub-hosted Ubuntu 24.04:
 
-This is a bootstrap check only. It does not yet build Ren'Py's Cython/C extensions, execute the complete pytest suite, validate runtime behavior, or compile Rust.
+1. **Python source validation**
+   - Sets up Python 3.12.
+   - Compiles Python sources under `renpy/`, `scripts/`, and `testcases/pytests/`.
+   - Runs the dependency-light upstream checksum test.
+2. **Native extension build and parser tests**
+   - Installs the native dependencies documented by upstream Ren'Py.
+   - Installs the upstream development dependency group with `uv sync`.
+   - Builds the Cython/C extensions with `uv run --no-sync ./run.sh --build`.
+   - Runs `testcases/pytests/test_parser.py` against the built extensions.
+
+The native job is an initial reproducibility attempt. Its first actual GitHub Actions run must be inspected for package availability, build failures, and test failures before this configuration is treated as a stable baseline. It does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
 
 ## Phase 0 acceptance criteria
 
@@ -39,12 +47,13 @@ This is a bootstrap check only. It does not yet build Ren'Py's Cython/C extensio
 - [x] Verify fork master matches upstream master at a recorded commit.
 - [x] Create migration and CI branches without modifying upstream engine files.
 - [x] Add the first GitHub-hosted source-validation workflow.
-- [ ] Run the workflow on GitHub and inspect its actual result.
-- [ ] Map native build dependencies to supported GitHub runner packages.
-- [ ] Add a reproducible native build job and focused engine tests.
-- [ ] Record the baseline CI commands and results.
+- [x] Verify the source-validation job on GitHub.
+- [x] Map the native dependency list and build command to upstream documentation.
+- [ ] Run the native build and focused parser tests on GitHub.
+- [ ] Fix any runner/package/build issues found by the native CI run.
+- [ ] Record the successful native baseline commands and results.
 - [ ] Select the first Rust migration boundary based on dependency and compatibility research.
 
 ## Next step
 
-Run the new workflow on GitHub. Use its actual result to fix any CI issues, then extend the pipeline with native dependencies and focused engine tests. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Inspect the native-build job's first GitHub Actions run. Fix any package or build issues found there before expanding test coverage or creating a Rust workspace. No local checkout, compiler, SDK, or device setup is required for the project workflow.
