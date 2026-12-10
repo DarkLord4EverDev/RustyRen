@@ -10,48 +10,65 @@ index 2f08392c73000f4b66aa2cceb80a65e05cf9a67e..00000000000000000000000000000000
  
  @task(kind="arch", platforms="all")
  def clean(c: Context):
-@@ -75,4 +76,44 @@ def build(c: Context):
+@@ -58,6 +59,44 @@ def build(c: Context):
+ 
+     objects: list[str] = []
+ 
++    # Optional integration hook for RustyRen. Setup remains the source of truth
++    # for C/C++ extension modules; the Rust object is added to the same archive.
++    rust_source = c.environ.get("RENPY_RUST_SOURCE")
++    rust_enabled_targets = {
++        target.strip()
++        for target in c.environ.get("RENPY_RUST_TARGETS", "").split(",")
++        if target.strip()
++    }
++
++    if bool(rust_source) != bool(rust_enabled_targets):
++        raise RuntimeError("Set both RENPY_RUST_SOURCE and RENPY_RUST_TARGETS to enable Rust.")
++
++    rust_target_key = f"{c.platform}/{c.arch}"
++    rust_enabled = bool(rust_source and rust_target_key in rust_enabled_targets)
++    rust_target = None
++
++    if rust_enabled:
++        rust_targets = {
++            ("linux", "x86_64"): "x86_64-unknown-linux-gnu",
++            ("linux", "aarch64"): "aarch64-unknown-linux-gnu",
++            ("windows", "x86_64"): "x86_64-pc-windows-gnu",
++            ("mac", "x86_64"): "x86_64-apple-darwin",
++            ("mac", "arm64"): "aarch64-apple-darwin",
++            ("android", "x86_64"): "x86_64-linux-android",
++            ("android", "arm64_v8a"): "aarch64-linux-android",
++            ("android", "armeabi_v7a"): "armv7-linux-androideabi",
++            ("ios", "arm64"): "aarch64-apple-ios",
++            ("ios", "sim-x86_64"): "x86_64-apple-ios",
++            ("ios", "sim-arm64"): "aarch64-apple-ios-sim",
++            ("web", "wasm"): "wasm32-unknown-emscripten",
++        }
++
++        rust_target = rust_targets.get((c.platform, c.arch))
++        if rust_target is None:
++            raise RuntimeError(f"No Rust target mapping for {rust_target_key}.")
++
++        # The generated Cython module selects the Rust implementation only
++        # when this macro is present; other targets keep the Cython fallback.
++        c.env("CFLAGS", "{{ CFLAGS }} -DRENPY_RUSTYREN=1")
++
+     with c.run_group() as g:
+         for source, module_name in source_to_module.items():
+             name = source.stem
+@@ -83,6 +122,15 @@ def build(c: Context):
              else:
                  g.run("{{ CXX }} {{ CXXFLAGS }} {{ pyinit_define }} -c {{ src }} -o {{ object }}")
  
-+        # Optional integration hook for RustyRen. Keep this separate from Setup:
-+        # Setup currently describes C/C++ extension sources only.
-+        rust_source = c.environ.get("RENPY_RUST_SOURCE")
-+        rust_enabled_targets = {
-+            target.strip()
-+            for target in c.environ.get("RENPY_RUST_TARGETS", "").split(",")
-+            if target.strip()
-+        }
-+
-+        if bool(rust_source) != bool(rust_enabled_targets):
-+            raise RuntimeError("Set both RENPY_RUST_SOURCE and RENPY_RUST_TARGETS to enable Rust.")
-+
-+        rust_target_key = f"{c.platform}/{c.arch}"
-+        if rust_source and rust_target_key in rust_enabled_targets:
-+            rust_targets = {
-+                ("linux", "x86_64"): "x86_64-unknown-linux-gnu",
-+                ("linux", "aarch64"): "aarch64-unknown-linux-gnu",
-+                ("windows", "x86_64"): "x86_64-pc-windows-gnu",
-+                ("mac", "x86_64"): "x86_64-apple-darwin",
-+                ("mac", "arm64"): "aarch64-apple-darwin",
-+                ("android", "x86_64"): "x86_64-linux-android",
-+                ("android", "arm64_v8a"): "aarch64-linux-android",
-+                ("android", "armeabi_v7a"): "armv7-linux-androideabi",
-+                ("ios", "arm64"): "aarch64-apple-ios",
-+                ("ios", "sim-x86_64"): "x86_64-apple-ios",
-+                ("ios", "sim-arm64"): "aarch64-apple-ios-sim",
-+                ("web", "wasm"): "wasm32-unknown-emscripten",
-+            }
-+
-+            rust_target = rust_targets.get((c.platform, c.arch))
-+            if rust_target is None:
-+                raise RuntimeError(f"No Rust target mapping for {rust_target_key}.")
-+
++        if rust_enabled:
 +            rust_object = "rustyren_rust_probe.o"
 +            c.var("rust_source", shlex.quote(rust_source))
 +            c.var("rust_target", rust_target)
 +            c.var("rust_object", rust_object)
-+            g.run("rustc --edition=2021 --crate-type lib --emit=obj -C panic=abort -C opt-level=2 --target {{ rust_target }} {{ rust_source }} -o {{ rust_object }}")
++            g.run("rustc --edition=2021 --crate-type lib --emit=obj -C panic=abort -C opt-level=2 -C relocation-model=pic --target {{ rust_target }} {{ rust_source }} -o {{ rust_object }}")
 +            objects.append(rust_object)
 +
          c.generate("{{ runtime }}/librenpy_inittab.c", "inittab.c", modules=modules)
+         g.run("{{ CC }} {{ CFLAGS }} -c inittab.c -o inittab.o")
+         objects.append("inittab.o")
