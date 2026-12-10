@@ -10,7 +10,8 @@ index 2f08392c73000f4b66aa2cceb80a65e05cf9a67e..00000000000000000000000000000000
  
  @task(kind="arch", platforms="all")
  def clean(c: Context):
-@@ -58,6 +59,44 @@ def build(c: Context):
+@@ -58,6 +59,46 @@ def build(c: Context):
+     read_setup(c.path("{{ source }}/brotli"))
  
      objects: list[str] = []
  
@@ -57,7 +58,7 @@ index 2f08392c73000f4b66aa2cceb80a65e05cf9a67e..00000000000000000000000000000000
      with c.run_group() as g:
          for source, module_name in source_to_module.items():
              name = source.stem
-@@ -83,6 +122,15 @@ def build(c: Context):
+@@ -82,6 +123,14 @@ def build(c: Context):
              else:
                  g.run("{{ CXX }} {{ CXXFLAGS }} {{ pyinit_define }} -c {{ src }} -o {{ object }}")
  
