@@ -6,12 +6,18 @@ on:
       - master
     paths:
       - "ci/rust-integration/**"
+      - "rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/rust-integration-probe.yml"
   push:
     branches:
       - master
     paths:
       - "ci/rust-integration/**"
+      - "rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
       - ".github/workflows/rust-integration-probe.yml"
   workflow_dispatch:
 
@@ -40,12 +46,13 @@ jobs:
         run: |
           rustc --edition=2021 --crate-type lib --emit=obj \
             -C panic=abort -C opt-level=2 \
-            ci/rust-integration/abi_probe.rs \
-            -o abi_probe_rust.o
-          cc -std=c11 -O2 -c ci/rust-integration/abi_probe_wrapper.c -o abi_probe_wrapper.o
-          ar crs librenpy-probe.a abi_probe_rust.o abi_probe_wrapper.o
-          cc -std=c11 -O2 ci/rust-integration/abi_probe_main.c librenpy-probe.a -o abi_probe
-          ./abi_probe
+            -C relocation-model=pic \
+            rust/src/lib.rs \
+            -o rustyren_hash_rust.o
+          cc -std=c11 -O2 -c ci/rust-integration/hash_probe_wrapper.c -o rustyren_hash_wrapper.o
+          ar crs librenpy-probe.a rustyren_hash_rust.o rustyren_hash_wrapper.o
+          cc -std=c11 -O2 ci/rust-integration/hash_probe_main.c librenpy-probe.a -o rustyren_hash_probe
+          ./rustyren_hash_probe
 
   cross-target-objects:
     name: Rust object - ${{ matrix.target }}
@@ -98,6 +105,7 @@ jobs:
           rustc --edition=2021 --crate-type lib --emit=obj \
             -C panic=abort -C opt-level=2 \
             --target "$TARGET" \
-            ci/rust-integration/abi_probe.rs \
-            -o "abi_probe-$TARGET.o"
-          file "abi_probe-$TARGET.o"
+            -C relocation-model=pic \
+            rust/src/lib.rs \
+            -o "rustyren-hash-$TARGET.o"
+          file "rustyren-hash-$TARGET.o"

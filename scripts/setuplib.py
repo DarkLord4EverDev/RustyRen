@@ -24,6 +24,7 @@
 
 import errno
 import os
+import subprocess
 import sys
 import time
 from collections import defaultdict
@@ -96,6 +97,7 @@ class ExtensionData(TypedDict):
     packages: list[str]
     depends: list[str]
     flags: PackageFlags
+    extra_objects: list[str]
 
 
 # A mapping from module name to the data needed to create setuptools.Extension
@@ -222,6 +224,7 @@ def cython(
         depends=[],
         setup_filename=setup_filename,
         flags=flags,
+        extra_objects=[],
     )
 
     generate_cython_queue.append((name, fn.as_posix(), language))
@@ -375,6 +378,49 @@ def setup(name, version):
     """
     import setuptools
 
+    rust_source = os.environ.get("RENPY_RUST_SOURCE")
+    rust_target = os.environ.get("RENPY_RUST_TARGET")
+
+    if bool(rust_source) != bool(rust_target):
+        raise RuntimeError("Set both RENPY_RUST_SOURCE and RENPY_RUST_TARGET to enable the Rust hash backend.")
+
+    if rust_source:
+        rust_source_path = Path(rust_source).resolve()
+        if not rust_source_path.is_file():
+            raise RuntimeError(f"Rust source file does not exist: {rust_source_path}")
+
+        rust_object = Path("tmp/renpy_rustyren_hash.o")
+        rust_object.parent.mkdir(parents=True, exist_ok=True)
+
+        subprocess.run(
+            [
+                "rustc",
+                "--edition=2021",
+                "--crate-type",
+                "lib",
+                "--emit=obj",
+                "-C",
+                "panic=abort",
+                "-C",
+                "opt-level=2",
+                "-C",
+                "relocation-model=pic",
+                "--target",
+                rust_target,
+                str(rust_source_path),
+                "-o",
+                str(rust_object.resolve()),
+            ],
+            check=True,
+        )
+
+        astsupport = extensions.get("renpy.astsupport")
+        if astsupport is None:
+            raise RuntimeError("The Rust hash backend requires the renpy.astsupport extension.")
+
+        astsupport["extra_objects"].append(str(rust_object.resolve()))
+        astsupport["flags"]["define_macros"].append(("RENPY_RUSTYREN", "1"))
+
     ext_modules: list[Extension] = []
     for ext_name, data in extensions.items():
         package_kwargs = package_flags(*data["packages"])
@@ -422,6 +468,7 @@ def setup(name, version):
                 runtime_library_dirs=[] if os.name == "nt" else ext_library_dirs,
                 libraries=ext_libraries,
                 depends=data["depends"],
+                extra_objects=data["extra_objects"],
             )
         )
 

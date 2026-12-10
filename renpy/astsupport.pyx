@@ -22,24 +22,59 @@
 
 import cython
 from cpython.object cimport PyObject, PyTypeObject, newfunc
+from cpython.unicode cimport PyUnicode_DATA, PyUnicode_GET_LENGTH, PyUnicode_KIND
+from libc.stdint cimport uint32_t, uint64_t
 from typing import Any
 
 import renpy
 
-# These hash functions use the FNV-1a algorithm to provide a stable hash from strings
-# to integers. The stability allows them to be used to hash tlids and pyexprs that may
-# be stored in .rpyc and persistent files, unlike Pythons' built-in hash function which
-# changes values each time Python is started.
+# These hash functions use FNV-1a over Unicode code points. Their outputs are
+# persisted in .rpyc and persistent files, so the algorithm and coercion semantics
+# must remain identical across implementations.
+#
+# Rust is opt-in at build time. Ordinary Ren'Py builds keep the Cython implementation
+# below; Rust-enabled librenpy builds define RENPY_RUSTYREN and link the matching
+# no_std object into the archive.
+
+cdef extern from *:
+    """
+    #include <stdint.h>
+
+    #ifdef RENPY_RUSTYREN
+    extern uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind);
+    extern uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind);
+    static int rustyren_hash_enabled(void) { return 1; }
+    #else
+    static uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind)
+    {
+        (void)data; (void)length; (void)kind;
+        return 0;
+    }
+    static uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind)
+    {
+        (void)data; (void)length; (void)kind;
+        return 0;
+    }
+    static int rustyren_hash_enabled(void) { return 0; }
+    #endif
+    """
+    int rustyren_hash_enabled()
+    uint32_t rustyren_hash32(const void *data, Py_ssize_t length, int kind)
+    uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind)
+
 
 cpdef unsigned int hash32(s):
-
-    cdef unsigned int rv = 0x811c9dc5
-    cdef Py_UCS4 u
 
     if type(s) is not str:
         s = str(s)
 
     cdef str us = <str> s
+
+    if rustyren_hash_enabled():
+        return rustyren_hash32(PyUnicode_DATA(us), PyUnicode_GET_LENGTH(us), PyUnicode_KIND(us))
+
+    cdef unsigned int rv = 0x811c9dc5
+    cdef Py_UCS4 u
 
     for u in us:
         rv ^= <unsigned int> u
@@ -50,13 +85,16 @@ cpdef unsigned int hash32(s):
 
 cpdef unsigned long long hash64(s):
 
-    cdef unsigned long long rv = 0xcbf29ce484222325
-    cdef Py_UCS4 u
-
     if type(s) is not str:
         s = str(s)
 
     cdef str us = <str> s
+
+    if rustyren_hash_enabled():
+        return rustyren_hash64(PyUnicode_DATA(us), PyUnicode_GET_LENGTH(us), PyUnicode_KIND(us))
+
+    cdef unsigned long long rv = 0xcbf29ce484222325
+    cdef Py_UCS4 u
 
     for u in us:
         rv ^= <unsigned int> u

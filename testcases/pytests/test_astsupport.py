@@ -26,7 +26,7 @@ import pickle
 
 import pytest
 
-from renpy.astsupport import PY_STRICT, PyExpr, make_pyexpr
+from renpy.astsupport import PY_STRICT, PyExpr, hash32, hash64, make_pyexpr
 
 
 @pytest.mark.parametrize(
@@ -71,3 +71,33 @@ def test_invalid_python_version_is_rejected(py):
 
     with pytest.raises(ValueError):
         PyExpr("x", "a.rpy", 1, py)
+
+@pytest.mark.parametrize(
+    ("value", "expected32", "expected64"),
+    [
+        ("", 0x811C9DC5, 0xCBF29CE484222325),
+        ("a", 0xE40C292C, 0xAF63DC4C8601EC8C),
+        ("foobar", 0xBF9CF968, 0x85944171F73967E8),
+        ("é", 0x6C0B6C44, 0xAF64644C8602D3A4),
+        ("😀", 0x0650A71F, 0xB115BD4C88E32DDF),
+        ("\ud800", 0x0481D51F, 0xB03BBD4C8770BFDF),
+    ],
+)
+def test_stable_hash_golden_vectors(value, expected32, expected64):
+    """FNV hashes use Unicode code points and are persisted in Ren'Py data."""
+    assert hash32(value) == expected32
+    assert hash64(value) == expected64
+
+
+def test_stable_hashes_coerce_non_exact_strings():
+    """Hash coercion must match the existing Cython API for non-str inputs."""
+
+    class StringSubclass(str):
+        def __str__(self):
+            return "foobar"
+
+    assert hash32(123) == hash32("123")
+    assert hash64(123) == hash64("123")
+    assert hash32(StringSubclass("ignored")) == hash32("foobar")
+    assert hash64(StringSubclass("ignored")) == hash64("foobar")
+

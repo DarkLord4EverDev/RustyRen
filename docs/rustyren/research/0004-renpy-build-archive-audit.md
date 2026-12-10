@@ -266,12 +266,27 @@ The minimal archive/link integration is demonstrated across Linux x86_64 and AAr
 
 This is still not a production Ren'Py build: complete runtime packaging and game compatibility remain open; the actual release-builder Apple SDK archive payloads are not validated; and macOS x86_64's deployment-floor mismatch remains unresolved. Keep the builder hook opt-in and Cython authoritative until a complete runtime and game-compatibility gate passes.
 
-### Hashing and first-subsystem selection
+### Profile results and first Rust component
 
-Do **not** replace existing hashes with FNV as an initial migration:
+The new CI profiler compiles and lints the 43-script test game (230,678 source bytes) in approximately 2.52 seconds on the Ubuntu runner. The top Python-level cumulative timings were:
 
-- renpy/loader.py get_hash() streams image/resource data through zlib.adler32; renpy/display/im.py uses that value in image invalidation. FNV is not a drop-in replacement for this existing behavior.
-- renpy/script.py uses MD5 digests in .rpyc integrity/compatibility handling. Changing that digest would risk serialized-file compatibility.
-- The lexer already has Cython-native matching helpers in renpy/lexersupport.pyx for whitespace, logical words, operators, and strings. Replacing them with Rust without a benchmark could merely exchange one native implementation for another.
+| Function | Cumulative time |
+|---|---:|
+| renpy.python.py_compile | 1.259 s |
+| renpy.script.finish_load | 1.244 s |
+| renpy.script.update_bytecode | 1.220 s |
+| renpy.script.load_file | 0.679 s |
+| renpy.parser.parse | 0.562 s |
+| LocationFixer.fix | 0.397 s |
+| renpy.lexer.list_logical_lines | 0.161 s self time |
 
-The first Rust subsystem should be selected from measured runtime or startup profiles, not from the convenience of a hash function. Require a stable C/Python boundary, parity tests against the existing implementation, and repeatable before/after benchmarks. Until that evidence exists, retain Adler-32, MD5, and the Cython lexer helpers unchanged.
+This is a startup/compile profile, not a runtime gameplay profile. cProfile does not expose the internal cost of Cython C functions in enough detail to conclude that the existing hash functions are or are not a hotspot.
+
+The first Rust component is the existing FNV-1a implementation in **renpy.astsupport.hash32/hash64**. The Rust port must preserve the exact algorithm, Unicode-code-point iteration, 32/64-bit wrapping behavior, and non-string coercion semantics. This is a narrow Rust/Python boundary and compatibility proof, not a claim that changing the implementation necessarily improves performance. The initial runtime enablement is opt-in for Linux x86_64; other targets retain the Cython implementation until separately validated.
+
+Do not change unrelated digest formats:
+
+- **renpy/loader.py get_hash()** uses zlib.adler32 for resource/image invalidation. FNV is not a drop-in replacement for this behavior.
+- **renpy/script.py** uses MD5 digests in .rpyc integrity/compatibility handling. Preserve those digests to avoid serialized-file compatibility changes.
+
+After the FNV boundary is validated and benchmarked against the Cython implementation, the profile points to **LocationFixer.fix** and **renpy.lexer.list_logical_lines** as better candidates for subsequent performance-focused investigation. Both require parity tests before any replacement.

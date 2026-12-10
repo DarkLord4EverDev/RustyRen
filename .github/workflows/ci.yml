@@ -81,7 +81,7 @@ jobs:
             echo "python=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|script|astsupport|lexersupport)\.py$|testcases/pytests/|testcases/game/.*\.rpy$|ci/benchmarks/|ci/native-packages\.txt$|\.github/workflows/ci\.yml$)' changed-files.txt; then
+          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|scripts/setuplib\.py$|renpy/(lexer|parser|ast|script|astsupport|lexersupport)\.py$|testcases/pytests/|testcases/game/.*\.rpy$|ci/benchmarks/|ci/native-packages\.txt$|rust/|Cargo\.toml$|Cargo\.lock$|\.github/workflows/ci\.yml$)' changed-files.txt; then
             echo "native=true" >> "$GITHUB_OUTPUT"
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
@@ -93,7 +93,7 @@ jobs:
             echo "benchmark=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(Cargo\.toml|Cargo\.lock|rust/|crates/)' changed-files.txt; then
+          if grep -Eq '^(Cargo\.toml|Cargo\.lock|rust/|crates/|renpy/astsupport\.pyx$|scripts/setuplib\.py$)' changed-files.txt; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"
@@ -187,10 +187,18 @@ jobs:
       - name: Inspect restored compiler cache
         run: ccache --show-stats
 
+      - name: Set up Rust toolchain for Rust-backed extension builds
+        if: needs.changes.outputs.rust == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
       - name: Build Ren'Py native extensions
         env:
           CC: ccache gcc
           CXX: ccache g++
+          RENPY_RUST_SOURCE: ${{ needs.changes.outputs.rust == 'true' && format('{0}/rust/src/lib.rs', github.workspace) || '' }}
+          RENPY_RUST_TARGET: ${{ needs.changes.outputs.rust == 'true' && 'x86_64-unknown-linux-gnu' || '' }}
         run: |
           ccache --max-size=300M
           ccache --zero-stats
@@ -206,6 +214,10 @@ jobs:
       - name: Run focused lexer tests
         if: needs.changes.outputs.benchmark == 'true'
         run: uv run --no-sync python -m pytest -q testcases/pytests/test_lexer.py
+
+      - name: Run astsupport hash parity tests
+        if: needs.changes.outputs.rust == 'true'
+        run: uv run --no-sync python -m pytest -q testcases/pytests/test_astsupport.py
 
       - name: Profile representative Ren'Py script compilation
         if: needs.changes.outputs.benchmark == 'true'
@@ -238,6 +250,7 @@ jobs:
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          toolchain: 1.100.1
           components: clippy, rustfmt
 
       - name: Cache Cargo dependencies and build outputs
