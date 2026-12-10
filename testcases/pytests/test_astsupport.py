@@ -80,7 +80,7 @@ def test_invalid_python_version_is_rejected(py):
         ("foobar", 0xBF9CF968, 0x85944171F73967E8),
         ("é", 0x6C0B6C44, 0xAF64644C8602D3A4),
         ("😀", 0x0650A71F, 0xB115BD4C88E32DDF),
-        ("\\ud800", 0x0481D51F, 0xB03BBD4C8770BFDF),
+        ("\ud800", 0x0481D51F, 0xB03BBD4C8770BFDF),
     ],
 )
 def test_stable_hash_golden_vectors(value, expected32, expected64):
