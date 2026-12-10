@@ -1,6 +1,6 @@
 #![cfg_attr(not(test), no_std)]
 
-use core::ffi::c_void;
+use core::ffi::{c_char, c_int, c_void};
 use core::ptr;
 
 const FNV32_OFFSET: u32 = 0x811c9dc5;
@@ -126,6 +126,421 @@ pub unsafe extern "C" fn rustyren_hash64(data: *const c_void, length: isize, kin
     }
 
     hash
+}
+
+
+// CPython C API bindings used by the opt-in AST location fixer. This object is
+// linked into the native extension, where the Python runtime resolves these
+// symbols. Unit-test builds omit this section so the Rust core remains testable
+// without linking a Python interpreter.
+#[cfg(not(test))]
+#[repr(C)]
+pub struct PyObject {
+    _private: [u8; 0],
+}
+
+#[cfg(not(test))]
+extern "C" {
+    fn PyObject_GetAttrString(object: *mut PyObject, name: *const c_char) -> *mut PyObject;
+    fn PyObject_SetAttrString(
+        object: *mut PyObject,
+        name: *const c_char,
+        value: *mut PyObject,
+    ) -> c_int;
+    fn PyObject_CallOneArg(callable: *mut PyObject, argument: *mut PyObject) -> *mut PyObject;
+    fn PyIter_Next(iterator: *mut PyObject) -> *mut PyObject;
+    fn PySequence_Contains(sequence: *mut PyObject, value: *mut PyObject) -> c_int;
+    fn PyLong_AsSsize_t(value: *mut PyObject) -> isize;
+    fn PyLong_FromSsize_t(value: isize) -> *mut PyObject;
+    fn PyUnicode_FromString(value: *const c_char) -> *mut PyObject;
+    fn PyErr_Occurred() -> *mut PyObject;
+    fn PyErr_Clear();
+    fn PyErr_ExceptionMatches(exception: *mut PyObject) -> c_int;
+    fn PyErr_SetString(exception: *mut PyObject, message: *const c_char);
+    fn Py_DecRef(object: *mut PyObject);
+    fn Py_EnterRecursiveCall(where_: *const c_char) -> c_int;
+    fn Py_LeaveRecursiveCall();
+
+    static mut PyExc_AttributeError: *mut PyObject;
+    static mut PyExc_TypeError: *mut PyObject;
+    static mut PyExc_OverflowError: *mut PyObject;
+}
+
+#[cfg(not(test))]
+struct PyOwned(*mut PyObject);
+
+#[cfg(not(test))]
+impl PyOwned {
+    unsafe fn new(object: *mut PyObject) -> Result<Self, ()> {
+        if object.is_null() {
+            Err(())
+        } else {
+            Ok(Self(object))
+        }
+    }
+}
+
+#[cfg(not(test))]
+impl Drop for PyOwned {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                Py_DecRef(self.0);
+            }
+        }
+    }
+}
+
+#[cfg(not(test))]
+struct RecursionGuard;
+
+#[cfg(not(test))]
+impl Drop for RecursionGuard {
+    fn drop(&mut self) {
+        unsafe {
+            Py_LeaveRecursiveCall();
+        }
+    }
+}
+
+#[cfg(not(test))]
+enum LongAttribute {
+    Value(isize),
+    Missing,
+    Error,
+}
+
+#[cfg(not(test))]
+unsafe fn is_caught_location_error() -> bool {
+    let attribute_error = unsafe { PyErr_ExceptionMatches(PyExc_AttributeError) } != 0;
+    let type_error = unsafe { PyErr_ExceptionMatches(PyExc_TypeError) } != 0;
+
+    if attribute_error || type_error {
+        unsafe {
+            PyErr_Clear();
+        }
+        true
+    } else {
+        false
+    }
+}
+
+#[cfg(not(test))]
+unsafe fn read_long_attribute(object: *mut PyObject, name: *const c_char) -> LongAttribute {
+    let value = unsafe { PyObject_GetAttrString(object, name) };
+
+    if value.is_null() {
+        return if unsafe { is_caught_location_error() } {
+            LongAttribute::Missing
+        } else {
+            LongAttribute::Error
+        };
+    }
+
+    let value = unsafe { PyOwned::new(value) }.expect("non-null Python object");
+    let result = unsafe { PyLong_AsSsize_t(value.0) };
+
+    if !unsafe { PyErr_Occurred() }.is_null() {
+        return if unsafe { is_caught_location_error() } {
+            LongAttribute::Missing
+        } else {
+            LongAttribute::Error
+        };
+    }
+
+    LongAttribute::Value(result)
+}
+
+#[cfg(not(test))]
+unsafe fn write_long_attribute(
+    object: *mut PyObject,
+    name: *const c_char,
+    value: isize,
+) -> Result<(), ()> {
+    let value = unsafe { PyLong_FromSsize_t(value) };
+    let value = unsafe { PyOwned::new(value) }?;
+
+    if unsafe { PyObject_SetAttrString(object, name, value.0) } != 0 {
+        return Err(());
+    }
+
+    Ok(())
+}
+
+#[cfg(not(test))]
+unsafe fn checked_location_add(left: isize, right: isize) -> Result<isize, ()> {
+    match left.checked_add(right) {
+        Some(value) => Ok(value),
+        None => {
+            unsafe {
+                PyErr_SetString(
+                    PyExc_OverflowError,
+                    b"AST location integer overflow\0".as_ptr().cast(),
+                );
+            }
+            Err(())
+        }
+    }
+}
+
+#[cfg(not(test))]
+unsafe fn set_start_location(
+    node: *mut PyObject,
+    line: isize,
+    column: isize,
+) -> Result<(isize, isize), ()> {
+    unsafe {
+        write_long_attribute(node, b"lineno\0".as_ptr().cast(), line)?;
+        write_long_attribute(node, b"col_offset\0".as_ptr().cast(), column)?;
+    }
+
+    Ok((line, column))
+}
+
+#[cfg(not(test))]
+unsafe fn set_end_location(
+    node: *mut PyObject,
+    line: isize,
+    column: isize,
+) -> Result<(isize, isize), ()> {
+    unsafe {
+        write_long_attribute(node, b"end_lineno\0".as_ptr().cast(), line)?;
+        write_long_attribute(node, b"end_col_offset\0".as_ptr().cast(), column)?;
+    }
+
+    Ok((line, column))
+}
+
+#[cfg(not(test))]
+unsafe fn visit_ast_children(
+    node: *mut PyObject,
+    iter_child_nodes: *mut PyObject,
+    lineno_attribute: *mut PyObject,
+    line_delta: isize,
+    first_line_col_delta: isize,
+    rest_line_col_delta: isize,
+    inherited_line: isize,
+    inherited_column: isize,
+    mut end: Option<(isize, isize)>,
+) -> Result<Option<(isize, isize)>, ()> {
+    let iterator = unsafe { PyObject_CallOneArg(iter_child_nodes, node) };
+    let iterator = unsafe { PyOwned::new(iterator) }?;
+
+    loop {
+        let child = unsafe { PyIter_Next(iterator.0) };
+
+        if child.is_null() {
+            if !unsafe { PyErr_Occurred() }.is_null() {
+                return Err(());
+            }
+            break;
+        }
+
+        let child = unsafe { PyOwned::new(child) }.expect("non-null Python child");
+        let child_end = unsafe {
+            fix_ast_node(
+                child.0,
+                iter_child_nodes,
+                lineno_attribute,
+                line_delta,
+                first_line_col_delta,
+                rest_line_col_delta,
+                inherited_line,
+                inherited_column,
+            )
+        }?;
+
+        if let (Some(current), Some(candidate)) = (end.as_mut(), child_end) {
+            if candidate > *current {
+                *current = candidate;
+            }
+        }
+    }
+
+    Ok(end)
+}
+
+#[cfg(not(test))]
+unsafe fn fix_ast_node(
+    node: *mut PyObject,
+    iter_child_nodes: *mut PyObject,
+    lineno_attribute: *mut PyObject,
+    line_delta: isize,
+    first_line_col_delta: isize,
+    rest_line_col_delta: isize,
+    inherited_line: isize,
+    inherited_column: isize,
+) -> Result<Option<(isize, isize)>, ()> {
+    if unsafe { Py_EnterRecursiveCall(b" while fixing AST locations\0".as_ptr().cast()) } != 0 {
+        return Err(());
+    }
+
+    let _recursion_guard = RecursionGuard;
+
+    let attributes = unsafe { PyObject_GetAttrString(node, b"_attributes\0".as_ptr().cast()) };
+    let attributes = unsafe { PyOwned::new(attributes) }?;
+    let has_lineno = unsafe { PySequence_Contains(attributes.0, lineno_attribute) };
+
+    if has_lineno < 0 {
+        return Err(());
+    }
+
+    if has_lineno == 0 {
+        unsafe {
+            visit_ast_children(
+                node,
+                iter_child_nodes,
+                lineno_attribute,
+                line_delta,
+                first_line_col_delta,
+                rest_line_col_delta,
+                inherited_line,
+                inherited_column,
+                None,
+            )?;
+        }
+        return Ok(None);
+    }
+
+    let (line, column) = match unsafe {
+        read_long_attribute(node, b"lineno\0".as_ptr().cast())
+    } {
+        LongAttribute::Value(line) => {
+            match unsafe { read_long_attribute(node, b"col_offset\0".as_ptr().cast()) } {
+                LongAttribute::Value(column) => {
+                    let column_delta = if line == 1 {
+                        first_line_col_delta
+                    } else {
+                        rest_line_col_delta
+                    };
+                    let new_column = unsafe { checked_location_add(column, column_delta) }?;
+                    let new_line = unsafe { checked_location_add(line, line_delta) }?;
+
+                    unsafe {
+                        write_long_attribute(node, b"col_offset\0".as_ptr().cast(), new_column)?;
+                        write_long_attribute(node, b"lineno\0".as_ptr().cast(), new_line)?;
+                    }
+
+                    (new_line, new_column)
+                }
+                LongAttribute::Missing => unsafe {
+                    set_start_location(node, inherited_line, inherited_column)?
+                },
+                LongAttribute::Error => return Err(()),
+            }
+        }
+        LongAttribute::Missing => unsafe {
+            set_start_location(node, inherited_line, inherited_column)?
+        },
+        LongAttribute::Error => return Err(()),
+    };
+
+    let (end_line, end_column) = match unsafe {
+        read_long_attribute(node, b"end_lineno\0".as_ptr().cast())
+    } {
+        LongAttribute::Value(end_line) => {
+            match unsafe { read_long_attribute(node, b"end_col_offset\0".as_ptr().cast()) } {
+                LongAttribute::Value(end_column) => {
+                    let column_delta = if end_line == 1 {
+                        first_line_col_delta
+                    } else {
+                        rest_line_col_delta
+                    };
+                    let new_end_column =
+                        unsafe { checked_location_add(end_column, column_delta) }?;
+                    let new_end_line = unsafe { checked_location_add(end_line, line_delta) }?;
+
+                    unsafe {
+                        write_long_attribute(
+                            node,
+                            b"end_col_offset\0".as_ptr().cast(),
+                            new_end_column,
+                        )?;
+                        write_long_attribute(node, b"end_lineno\0".as_ptr().cast(), new_end_line)?;
+                    }
+
+                    (new_end_line, new_end_column)
+                }
+                LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
+                LongAttribute::Error => return Err(()),
+            }
+        }
+        LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
+        LongAttribute::Error => return Err(()),
+    };
+
+    let end = unsafe {
+        visit_ast_children(
+            node,
+            iter_child_nodes,
+            lineno_attribute,
+            line_delta,
+            first_line_col_delta,
+            rest_line_col_delta,
+            line,
+            column,
+            Some((end_line, end_column)),
+        )?
+    }
+    .expect("location-bearing AST node has an end location");
+
+    unsafe {
+        write_long_attribute(node, b"end_lineno\0".as_ptr().cast(), end.0)?;
+        write_long_attribute(node, b"end_col_offset\0".as_ptr().cast(), end.1)?;
+    }
+
+    Ok(Some(end))
+}
+
+/// Applies Ren'Py's line and column adjustments to a CPython AST in place.
+///
+/// # Safety
+///
+/// node must be a live CPython AST object, iter_child_nodes must be the
+/// ast.iter_child_nodes callable, and both objects must remain alive for the
+/// duration of this call. The caller must hold the Python GIL.
+#[cfg(not(test))]
+#[no_mangle]
+pub unsafe extern "C" fn rustyren_fix_locations(
+    node: *mut PyObject,
+    iter_child_nodes: *mut PyObject,
+    line_delta: isize,
+    first_line_col_delta: isize,
+    rest_line_col_delta: isize,
+) -> c_int {
+    if node.is_null() || iter_child_nodes.is_null() {
+        unsafe {
+            PyErr_SetString(
+                PyExc_TypeError,
+                b"rustyren_fix_locations received a null Python object\0"
+                    .as_ptr()
+                    .cast(),
+            );
+        }
+        return -1;
+    }
+
+    let lineno_attribute = unsafe { PyUnicode_FromString(b"lineno\0".as_ptr().cast()) };
+    let lineno_attribute = match unsafe { PyOwned::new(lineno_attribute) } {
+        Ok(value) => value,
+        Err(()) => return -1,
+    };
+
+    match unsafe {
+        fix_ast_node(
+            node,
+            iter_child_nodes,
+            lineno_attribute.0,
+            line_delta,
+            first_line_col_delta,
+            rest_line_col_delta,
+            1 + line_delta,
+            first_line_col_delta,
+        )
+    } {
+        Ok(_) => 0,
+        Err(()) => -1,
+    }
 }
 
 #[cfg(test)]
