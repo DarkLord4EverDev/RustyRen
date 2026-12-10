@@ -284,9 +284,30 @@ This is a startup/compile profile, not a runtime gameplay profile. cProfile does
 
 The first Rust component is the existing FNV-1a implementation in **renpy.astsupport.hash32/hash64**. The Rust port must preserve the exact algorithm, Unicode-code-point iteration, 32/64-bit wrapping behavior, and non-string coercion semantics. This is a narrow Rust/Python boundary and compatibility proof, not a claim that changing the implementation necessarily improves performance. The initial runtime enablement is opt-in for Linux x86_64; other targets retain the Cython implementation until separately validated.
 
+### FNV benchmark result
+
+The Rust and Cython implementations were benchmarked in the Rust-enabled native CI build on Python 3.12.16, rustc 1.100.1, and an x86_64 Linux runner. Each case used the median of seven repeats. The ratio is Cython time divided by Rust time, so values above 1.0 favor Rust.
+
+| Input | Bits | Cython ns/call | Rust ns/call | Rust speedup |
+|---|---:|---:|---:|---:|
+| Empty | 32 | 58.13 | 59.61 | 0.975x |
+| Empty | 64 | 57.71 | 58.46 | 0.987x |
+| Short ASCII | 32 | 60.86 | 59.47 | 1.023x |
+| Short ASCII | 64 | 63.19 | 61.04 | 1.035x |
+| Medium ASCII | 32 | 88.13 | 88.87 | 0.992x |
+| Medium ASCII | 64 | 90.31 | 93.15 | 0.970x |
+| Long ASCII | 32 | 868.67 | 876.51 | 0.991x |
+| Long ASCII | 64 | 890.41 | 878.91 | 1.013x |
+| BMP Unicode | 32 | 64.90 | 63.12 | 1.028x |
+| BMP Unicode | 64 | 66.02 | 65.77 | 1.004x |
+| Non-BMP Unicode | 32 | 64.76 | 63.28 | 1.023x |
+| Non-BMP Unicode | 64 | 64.24 | 63.76 | 1.008x |
+
+The measured range is 0.970x–1.035x: effectively parity, with no broad or material speedup. This is one diagnostic CI sample, not a stable performance gate, but it is sufficient to reject a default switch on performance grounds. Keep the Rust implementation opt-in as an ABI/integration proof and retain Cython as the production default. The storage-width-specialized Rust loops remove the larger Unicode regressions seen in the first measurement, but do not change that decision.
+
 Do not change unrelated digest formats:
 
 - **renpy/loader.py get_hash()** uses zlib.adler32 for resource/image invalidation. FNV is not a drop-in replacement for this behavior.
 - **renpy/script.py** uses MD5 digests in .rpyc integrity/compatibility handling. Preserve those digests to avoid serialized-file compatibility changes.
 
-After the FNV boundary is validated and benchmarked against the Cython implementation, the profile points to **LocationFixer.fix** and **renpy.lexer.list_logical_lines** as better candidates for subsequent performance-focused investigation. Both require parity tests before any replacement.
+The FNV boundary is now validated, but its benchmark does not justify a performance migration. The profile points to **LocationFixer.fix** and **renpy.lexer.list_logical_lines** as better candidates for subsequent performance-focused investigation. Both require focused benchmarks and parity tests before any replacement.

@@ -219,6 +219,19 @@ jobs:
         if: needs.changes.outputs.rust == 'true'
         run: uv run --no-sync python -m pytest -q testcases/pytests/test_astsupport.py
 
+      - name: Benchmark Rust and Cython hash implementations
+        if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+        run: uv run --no-sync python ci/benchmarks/benchmark_astsupport_hash.py
+
+      - name: Upload FNV benchmark results
+        if: always() && needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renpy-fnv-hash-benchmark-${{ github.sha }}
+          path: tmp/renpy-hash-benchmark/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Profile representative Ren'Py script compilation
         if: needs.changes.outputs.benchmark == 'true'
         run: uv run --no-sync python ci/benchmarks/profile_script_compile.py
