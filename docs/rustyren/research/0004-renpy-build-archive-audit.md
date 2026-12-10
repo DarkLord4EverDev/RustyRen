@@ -1,0 +1,120 @@
+# Research 0004: Audit the real renpy-build archive pipeline
+
+**Status:** Source audit complete; no builder fork or production integration approved  
+**Ren'Py baseline:** `17004727c7f7f7fb48a3b010d60eeb3a20db01f9`  
+**renpy-build baseline:** `6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8` (2026-11-23)  
+**Related probe:** [PR #3](https://github.com/DarkLord4EverDev/RustyRen/pull/3), merged as `fa7325ac7cd99616421ca4ba7542dc8da30d49e3`.
+
+## Executive finding
+
+The Rust object approach fits the shape of the existing Ren'Py archive build, but **the official release builder does not currently accept Rust source or object inputs**. The integration point is a small, explicit change to the separate `renpy/renpy-build` repository—not a change to Ren'Py's `setup.py` alone.
+
+The existing probe proves that a `no_std` Rust object can be archived beside C objects and linked on the Linux host, and that Rust can emit objects for all 11 non-host target triples tested. It does not yet prove that the official builder's cross toolchains, archivers, final links, or packages accept those objects.
+
+## Verified source behavior
+
+The inspected upstream builder files are:
+
+- [`tasks/librenpy.py`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/tasks/librenpy.py)
+- [`renpybuild/run.py`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/renpybuild/run.py)
+- [`renpybuild/context.py`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/renpybuild/context.py)
+- [`tasks/toolchain.py`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/tasks/toolchain.py)
+- [`tasks/emscripten_pyx.py`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/tasks/emscripten_pyx.py)
+- [`extensions/README.rst`](https://github.com/renpy/renpy-build/blob/6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8/extensions/README.rst)
+
+### Native archive task
+
+`tasks/librenpy.py:build` is an architecture-scoped task. It:
+
+1. Reads Setup files from the Ren'Py source tree, the builder's extensions directory, and platform-specific extension directories.
+2. Parses each non-comment Setup line as a module name followed by source paths.
+3. Builds a source-to-module mapping and derives the Python init symbol define for each module.
+4. Compiles `.c` sources with `CC`; every other listed source is compiled with `CXX`.
+5. Runs source compilation concurrently through `Context.run_group()`.
+6. Compiles `inittab.c`, appends it to the object list, and creates `librenpy.a` with the platform's `AR`.
+7. Copies the archive to the target install directory.
+
+This is a clear insertion point for a Rust object: compile it as a separate build input, append the resulting object to the existing object list, and let the existing target archiver produce `librenpy.a`. A Rust file must **not** simply be added to a Setup line: the current parser treats it as a C++ source and invokes `CXX`.
+
+### Target toolchain is already available to the task
+
+`renpybuild/context.py` calls `build_environment(context)` when a task context is initialized. `renpybuild/run.py` then configures target-specific `CC`, `CXX`, `AR`, `RANLIB`, `CFLAGS`, `LDFLAGS`, SDK/sysroot paths, and deployment-target environment values.
+
+The builder uses:
+- LLVM/Clang for Linux cross-builds and macOS/iOS builds.
+- llvm-mingw for Windows x86_64.
+- Android NDK r29 for Android ABIs.
+- Apple SDK archives for macOS and iOS device/simulator builds.
+- Emscripten 5.0.2 for web/WASM.
+
+The Rust integration must respect those existing target environments. The Rust target triple alone is not the complete configuration: Android API level, Apple minimum deployment versions, sysroot/SDK selection, and Emscripten final-link behavior must also match.
+
+## Target mapping to validate
+
+| renpy-build platform / architecture | Rust target candidate | Additional compatibility requirement |
+| --- | --- | --- |
+| Linux x86_64 | `x86_64-unknown-linux-gnu` | Match the builder sysroot and glibc baseline. |
+| Linux aarch64 | `aarch64-unknown-linux-gnu` | Match the aarch64 sysroot and ABI. |
+| Windows x86_64 | `x86_64-pc-windows-gnu` | Confirm LLVM-MinGW object and archive compatibility. |
+| macOS x86_64 | `x86_64-apple-darwin` | Preserve the builder's macOS 10.10 deployment target. |
+| macOS arm64 | `aarch64-apple-darwin` | Preserve the builder's macOS 11.0 deployment target. |
+| Android x86_64 | `x86_64-linux-android` | Match NDK r29 and Android API 21. |
+| Android arm64-v8a | `aarch64-linux-android` | Match NDK r29, API 21, and 16 KB page-size link policy. |
+| Android armeabi-v7a | `armv7-linux-androideabi` | Confirm hard-float/ABI flags and API 21 against the NDK toolchain. |
+| iOS device arm64 | `aarch64-apple-ios` | Match iOS 15.0 and the iPhoneOS SDK. |
+| iOS simulator x86_64 | `x86_64-apple-ios` | Match iOS 15.0 and the iPhoneSimulator SDK. |
+| iOS simulator arm64 | `aarch64-apple-ios-sim` | Match iOS 15.0 and the iPhoneSimulator SDK. |
+| Web WASM | `wasm32-unknown-emscripten` | Use the builder's Emscripten 5.0.2 toolchain for final linking. |
+
+These are candidate Rust triples, not a claim that the target builds are already compatible. In particular, the existing probe's object-only compilation does not validate deployment metadata, sysroot selection, archiver behavior, or final linking.
+
+## Recommended minimal builder change
+
+A future builder patch should keep the existing Setup format unchanged and add an explicit Rust-object input to `tasks/librenpy.py`. The first version should:
+
+- Be opt-in (for example, a build environment switch) so the unmodified Cython/C implementation remains the default and fallback.
+- Compile one tiny `#![no_std]` Rust source with `rustc --emit=obj`, using a reviewed platform/architecture-to-Rust-target mapping.
+- Write to a unique object name to avoid collisions with C/C++ source stems.
+- Append the Rust object to the same `objects` list before the existing archive command.
+- Use no third-party Rust crates and no allocator, panic runtime, or Rust standard library.
+- Fail with a clear diagnostic if Rust mode is explicitly enabled but the matching target component or compiler is missing; never silently ship a build without the Rust object.
+- Keep the web target on its existing Cython path until an Emscripten archive-and-final-link test passes.
+- Record Rust compiler version and target in the build log for reproducibility.
+
+Do not implement this by changing the generic Setup parser to guess which source language a file uses. An explicit Rust input keeps existing extension behavior stable and makes it straightforward to disable the Rust path.
+
+## Important repository boundary
+
+`renpy-build` is a separate upstream repository. The RustyRen fork does not control its `tasks/librenpy.py` implementation. To ship Rust code in official-style release builds, one of these paths will be needed:
+
+1. Maintain a RustyRen fork of `renpy-build` and pin the builder revision used for RustyRen release builds; or
+2. Develop and validate a narrowly scoped upstream contribution to `renpy/renpy-build`, then use it once accepted and released.
+
+A patch only in `DarkLord4EverDev/RustyRen` cannot change the behavior of the independently cloned official builder. Do not create a second maintained fork until the minimal patch is ready and the ownership/release workflow is agreed.
+
+## CI optimization implications
+
+The Rust integration probe workflow is correctly isolated from the existing Ren'Py native CI. Keep it that way.
+
+For the eventual builder CI:
+- Pin the Rust toolchain version instead of using an unbounded stable channel.
+- Install only the Rust target needed by the current platform/architecture job.
+- Cache target standard libraries by OS, Rust version, and target triple; skip `rustup target add` on a cache hit.
+- Avoid compiling the Rust object once in a test job and again in a packaging job; pass the object artifact forward if that is cheaper than rebuilding.
+- Keep target builds parallel, but do not run all targets on every Python-only PR.
+- Do not add Cargo registry or dependency caches while the implementation remains dependency-free.
+- Reuse the existing ccache, apt, and uv caches; do not invalidate them for Rust-only changes.
+- Measure cold and warm runs before adding container images or more complex cache infrastructure.
+
+## Remaining proof gates
+
+1. Build and archive the Rust object through the actual `librenpy` task for Linux x86_64 and Android arm64.
+2. Verify Android final linking with the same NDK r29 and API 21 settings as the release builder.
+3. Verify macOS and iOS device/simulator object/archive/link behavior on macOS runners with matching SDKs and deployment targets.
+4. Verify Windows LLVM-MinGW archive and final-link behavior.
+5. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
+6. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
+
+## Recommendation
+
+The archive integration is technically plausible and narrowly scoped, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested first on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
