@@ -258,7 +258,8 @@ The Android executables are inspected, not run on Android devices. The test uses
 8. [x] Validate Linux aarch64 archive/final linking with a target-matched GNU cross toolchain. The release builder's custom Clang/sysroot path remains untested.
 9. Import and call the Rust-backed function in a complete packaged Ren'Py runtime for each supported family before removing any fallback.
 10. Validate the release builder's actual Apple SDK archive path and resolve the macOS x86_64 deployment-floor mismatch.
+11. Validate Linux aarch64 with the release builder's own Clang/sysroot configuration, not only Ubuntu's GCC cross toolchain.
 
 ## Recommendation
 
-The minimal archive/link integration is demonstrated across Linux x86_64/aarch64, all three Android ABIs, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64, two Android ABIs, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The minimal archive/link integration is demonstrated across Linux x86_64/aarch64, all three Android ABIs, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64's release-builder Clang/sysroot path, macOS x86_64's deployment-floor mismatch, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
