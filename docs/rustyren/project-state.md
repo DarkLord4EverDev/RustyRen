@@ -12,7 +12,8 @@
 - No Cargo workspace, Rust source, or engine code has been added. The existing Cython implementation remains authoritative.
 - The official `renpy-build` target matrix includes Linux x86_64/aarch64, Windows x86_64, macOS x86_64/arm64, Android x86_64/arm64/armeabi-v7a, iOS device/simulator targets, and web/WASM.
 - The release builder's `tasks/librenpy.py` compiles Setup-listed C/C++ sources into objects and archives them into `librenpy.a`. Its extension documentation describes C-source extensions for desktop/mobile targets and excludes web; web has a separate Emscripten Cython task.
-- Leading integration option: compile a dependency-free `no_std` Rust object per target and add it to the existing archive, keeping Cython responsible for Python conversion and the current public API. This is a candidate only; no object or engine code exists yet.
+- A CI-only `no_std` Rust/C ABI probe now passes: the host object links through a C wrapper in a `librenpy`-shaped archive, and object generation succeeds for all 11 non-host targets in the official matrix. See [research 0003](research/0003-rust-build-integration.md).
+- This proves object generation and host archive linking only. Cross-target linking and actual `renpy-build` integration remain unproven. No engine Rust code or Cargo workspace has been added.
 
 ## Repository and upstream
 
@@ -121,4 +122,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Build a CI-only `no_std` object/archive spike first. Validate host linking and cross-target object generation against the official target matrix, beginning with Linux x86_64 and Android arm64. Then expand to Windows, macOS, iOS, and WASM, and decide where the Cython fallback remains necessary. Keep the existing apt, uv, and ccache optimizations intact. Once the integration path is proven, implement the reversible FNV parity prototype with the Cython fallback retained. All required work remains in GitHub; no local device/compiler setup is required.
+Extend the probe into the real `renpy-build` archive flow and verify cross-target linking, beginning with Android arm64 and Apple device/simulator targets. Establish the web/WASM fallback policy. Keep the existing apt, uv, and ccache optimizations intact. Only after those integration gates pass should the reversible FNV parity prototype begin, with the Cython implementation retained as fallback. All required work remains in GitHub; no local device/compiler setup is required.
