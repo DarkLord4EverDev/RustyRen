@@ -1,0 +1,65 @@
+name: Ren'Py Builder Integration Probe
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - "ci/renpy-build/**"
+      - "ci/rust-integration/**"
+      - ".github/workflows/renpy-build-integration-probe.yml"
+  push:
+    branches:
+      - master
+    paths:
+      - "ci/renpy-build/**"
+      - "ci/rust-integration/**"
+      - ".github/workflows/renpy-build-integration-probe.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renpy-build-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-x86_64-archive:
+    name: Actual librenpy task - Linux x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out RustyRen
+        uses: actions/checkout@v4
+
+      - name: Check out pinned renpy-build
+        uses: actions/checkout@v4
+        with:
+          repository: renpy/renpy-build
+          ref: 6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8
+          path: renpy-build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install builder Python dependencies
+        run: python -m pip install jinja2 requests
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Apply the opt-in builder patch
+        run: |
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+
+      - name: Exercise the real librenpy archive task
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+        run: python ci/renpy-build/test_librenpy_task.py
