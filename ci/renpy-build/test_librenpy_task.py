@@ -82,6 +82,43 @@ def main() -> None:
 
         print("PASS: actual renpy-build librenpy task archived and linked the Rust object.")
 
+    # A non-selected target must keep the existing C-only archive path.
+    with tempfile.TemporaryDirectory(prefix="rustyren-librenpy-fallback-") as temporary:
+        root = Path(temporary)
+        runtime = root / "runtime"
+        runtime.mkdir()
+        shutil.copy2(builder / "runtime" / "librenpy_inittab.c", runtime)
+
+        for directory in (
+            root / "renpy" / "src",
+            root / "extensions",
+            root / "source" / "brotli",
+        ):
+            directory.mkdir(parents=True)
+            (directory / "Setup").write_text("", encoding="utf-8")
+
+        (root / "renpy" / "src" / "Setup.tfd").write_text("", encoding="utf-8")
+
+        os.environ["RENPY_RUST_SOURCE"] = str(rust_source)
+        os.environ["RENPY_RUST_TARGETS"] = "linux/x86_64"
+        context = Context("linux", "aarch64", root, argparse.Namespace())
+        context.set_names("arch", "build", "librenpy")
+        context.env("CC", "cc")
+        context.env("CXX", "c++")
+        context.env("AR", "ar")
+        context.env("CFLAGS", f"-O2 -I{sysconfig.get_path('include')}")
+        context.env("CXXFLAGS", "-O2")
+        (context.install / "lib").mkdir(parents=True, exist_ok=True)
+
+        build(context)
+
+        archive = context.install / "lib" / "librenpy.a"
+        members = subprocess.check_output(["ar", "t", str(archive)], text=True).splitlines()
+        if "rustyren_rust_probe.o" in members:
+            raise SystemExit("Rust object was added to a target not listed in RENPY_RUST_TARGETS.")
+
+        print("PASS: non-selected target retained the C-only archive path.")
+
 
 if __name__ == "__main__":
     main()
