@@ -42,7 +42,7 @@ import zlib
 from typing import Any, Final, Literal
 
 import renpy
-from renpy.astsupport import hash64
+from renpy.astsupport import _rust_fix_locations, hash64
 from renpy.compat.pickle import dumps, loads
 from renpy.pydict import DictItems, find_changes
 
@@ -1001,6 +1001,15 @@ class LocationFixer:
         self.line_delta = line_delta
         self.first_line_col_delta = first_line_col_delta
         self.rest_line_col_delta = rest_line_col_delta
+
+        if _rust_fix_locations(
+            node,
+            ast.iter_child_nodes,
+            line_delta,
+            first_line_col_delta,
+            rest_line_col_delta,
+        ):
+            return
 
         self.fix(node, 1 + line_delta, first_line_col_delta)
 
