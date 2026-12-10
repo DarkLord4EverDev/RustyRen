@@ -41,3 +41,52 @@ jobs:
 
       - name: Run dependency-light upstream test
         run: python -m pytest -q scripts/tests/test_checksums.py
+
+  native-build:
+    name: Native extension build and parser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            python3-dev \
+            libassimp-dev \
+            libavcodec-dev \
+            libavformat-dev \
+            libavutil-dev \
+            libswresample-dev \
+            libswscale-dev \
+            libharfbuzz-dev \
+            libfreetype-dev \
+            libfribidi-dev \
+            libsdl3-dev \
+            libsdl3-image-dev \
+            libpng-dev \
+            pkg-config
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install upstream development dependencies
+        run: uv sync
+
+      - name: Build Ren'Py native extensions
+        run: uv run --no-sync ./run.sh --build
+
+      - name: Run focused parser tests
+        run: uv run --no-sync python -m pytest -q testcases/pytests/test_parser.py
