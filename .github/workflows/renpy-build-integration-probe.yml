@@ -162,10 +162,16 @@ jobs:
         if: steps.linux-aarch64-rust-cache.outputs.cache-hit != 'true'
         run: rustup target add aarch64-unknown-linux-gnu
 
-      - name: Install Linux AArch64 cross toolchain
+      - name: Install release-builder LLVM and AArch64 sysroot tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
+          sudo apt-get install --no-install-recommends -y software-properties-common wget ca-certificates
+          wget -O "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+          chmod +x "$RUNNER_TEMP/llvm.sh"
+          sudo "$RUNNER_TEMP/llvm.sh" 22
+          sudo apt-get install --no-install-recommends -y \
+            ccache llvm-22 clang-22 lld-22 \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu binutils-aarch64-linux-gnu
 
       - name: Apply the opt-in builder patch
         run: |
