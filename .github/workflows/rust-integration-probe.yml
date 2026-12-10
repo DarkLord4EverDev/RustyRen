@@ -23,10 +23,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  archive-and-target-build:
-    name: Rust ABI archive and cross-target objects
+  host-archive-link:
+    name: Host Rust object and static archive link
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the same object archive shape used by Ren'Py
+        run: |
+          rustc --edition=2021 --crate-type lib --emit=obj \
+            -C panic=abort -C opt-level=2 \
+            ci/rust-integration/abi_probe.rs \
+            -o abi_probe_rust.o
+          cc -std=c11 -O2 -c ci/rust-integration/abi_probe_wrapper.c -o abi_probe_wrapper.o
+          ar crs librenpy-probe.a abi_probe_rust.o abi_probe_wrapper.o
+          cc -std=c11 -O2 ci/rust-integration/abi_probe_main.c librenpy-probe.a -o abi_probe
+          ./abi_probe
+
+  cross-target-objects:
+    name: Rust object - ${{ matrix.target }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-unknown-linux-gnu
+          - x86_64-pc-windows-gnu
+          - x86_64-apple-darwin
+          - aarch64-apple-darwin
+          - x86_64-linux-android
+          - aarch64-linux-android
+          - armv7-linux-androideabi
+          - aarch64-apple-ios
+          - x86_64-apple-ios
+          - aarch64-apple-ios-sim
+          - wasm32-unknown-emscripten
 
     steps:
       - name: Check out source
@@ -41,68 +78,22 @@ jobs:
           echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
           echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache Rust target libraries
+      - name: Cache target standard library
         uses: actions/cache@v4
         with:
-          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib
-          key: rust-targets-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-renpy-v1
+          path: ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/${{ matrix.target }}
+          key: rust-target-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-${{ matrix.target }}
 
-      - name: Build and link the host archive
+      - name: Install Rust target
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Compile target object
+        env:
+          TARGET: ${{ matrix.target }}
         run: |
           rustc --edition=2021 --crate-type lib --emit=obj \
             -C panic=abort -C opt-level=2 \
+            --target "$TARGET" \
             ci/rust-integration/abi_probe.rs \
-            -o abi_probe_rust.o
-          cc -std=c11 -O2 -c ci/rust-integration/abi_probe_wrapper.c -o abi_probe_wrapper.o
-          ar crs librenpy-probe.a abi_probe_rust.o abi_probe_wrapper.o
-          cc -std=c11 -O2 ci/rust-integration/abi_probe_main.c librenpy-probe.a -o abi_probe
-          ./abi_probe
-
-      - name: Install release-builder Rust targets
-        run: |
-          targets=(
-            x86_64-unknown-linux-gnu
-            aarch64-unknown-linux-gnu
-            x86_64-pc-windows-gnu
-            x86_64-apple-darwin
-            aarch64-apple-darwin
-            x86_64-linux-android
-            aarch64-linux-android
-            armv7-linux-androideabi
-            aarch64-apple-ios
-            x86_64-apple-ios
-            aarch64-apple-ios-sim
-            wasm32-unknown-emscripten
-          )
-
-          for target in "${targets[@]}"; do
-            rustup target add "$target"
-          done
-
-      - name: Compile all target objects
-        run: |
-          targets=(
-            x86_64-unknown-linux-gnu
-            aarch64-unknown-linux-gnu
-            x86_64-pc-windows-gnu
-            x86_64-apple-darwin
-            aarch64-apple-darwin
-            x86_64-linux-android
-            aarch64-linux-android
-            armv7-linux-androideabi
-            aarch64-apple-ios
-            x86_64-apple-ios
-            aarch64-apple-ios-sim
-            wasm32-unknown-emscripten
-          )
-
-          for target in "${targets[@]}"; do
-            echo "::group::Rust object: $target"
-            rustc --edition=2021 --crate-type lib --emit=obj \
-              -C panic=abort -C opt-level=2 \
-              --target "$target" \
-              ci/rust-integration/abi_probe.rs \
-              -o "abi_probe-$target.o"
-            file "abi_probe-$target.o"
-            echo "::endgroup::"
-          done
+            -o "abi_probe-$TARGET.o"
+          file "abi_probe-$TARGET.o"
