@@ -1,0 +1,232 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+  pull_request:
+    branches:
+      - master
+  schedule:
+    - cron: "17 3 * * 1"
+  release:
+    types:
+      - published
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: Classify changed components
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.filter.outputs.full }}
+      comprehensive: ${{ steps.filter.outputs.comprehensive }}
+      python: ${{ steps.filter.outputs.python }}
+      native: ${{ steps.filter.outputs.native }}
+      rust: ${{ steps.filter.outputs.rust }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changes
+        id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$EVENT_NAME" != "pull_request" ]]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "release" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo "comprehensive=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "comprehensive=false" >> "$GITHUB_OUTPUT"
+            fi
+            echo "python=true" >> "$GITHUB_OUTPUT"
+            echo "native=true" >> "$GITHUB_OUTPUT"
+            if [[ -f Cargo.toml ]]; then
+              echo "rust=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "rust=false" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+
+          echo "full=false" >> "$GITHUB_OUTPUT"
+          echo "comprehensive=false" >> "$GITHUB_OUTPUT"
+          git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > changed-files.txt
+
+          if grep -Eq '\.py$|^\.github/workflows/' changed-files.txt; then
+            echo "python=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "python=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\.py$|testcases/pytests/|ci/native-packages\.txt$|\.github/workflows/)' changed-files.txt; then
+            echo "native=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if grep -Eq '^(Cargo\.toml|Cargo\.lock|rust/|crates/)' changed-files.txt; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  source-validation:
+    name: Python source validation
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install test runner
+        run: python -m pip install --disable-pip-version-check pytest
+
+      - name: Compile Python sources
+        run: python -m compileall -q renpy scripts testcases/pytests
+
+      - name: Run dependency-light upstream test
+        run: python -m pytest -q scripts/tests/test_checksums.py
+
+  native-build:
+    name: Native extension build and parser tests
+    needs: changes
+    if: needs.changes.outputs.full == 'true' || needs.changes.outputs.native == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Prepare apt package cache
+        run: |
+          sudo mkdir -p /var/cache/apt/archives
+          sudo chown "$(id -u):$(id -g)" /var/cache/apt/archives
+
+      - name: Set apt cache epoch
+        id: apt-cache-epoch
+        run: echo "week=$(date -u +%G%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache native build packages
+        uses: actions/cache@v4
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-${{ steps.apt-cache-epoch.outputs.week }}
+          restore-keys: |
+            apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-
+            apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends $(grep -vE '^([[:space:]]*#|[[:space:]]*$)' ci/native-packages.txt)
+
+      - name: Prepare compiler cache
+        run: mkdir -p ~/.cache/ccache
+
+      - name: Cache native compiler objects
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-ubuntu-26.04-py312-${{ hashFiles('ci/native-packages.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-ubuntu-26.04-py312-${{ hashFiles('ci/native-packages.txt') }}-
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install upstream development dependencies
+        run: uv sync
+
+      - name: Inspect restored compiler cache
+        run: ccache --show-stats
+
+      - name: Build Ren'Py native extensions
+        env:
+          CC: ccache gcc
+          CXX: ccache g++
+        run: |
+          ccache --max-size=300M
+          ccache --zero-stats
+          uv run --no-sync ./run.sh --build
+
+      - name: Show compiler cache statistics
+        if: always()
+        run: ccache --show-stats || true
+
+      - name: Run focused parser tests
+        run: uv run --no-sync python -m pytest -q testcases/pytests/test_parser.py
+
+      - name: Run comprehensive upstream test suite
+        if: needs.changes.outputs.comprehensive == 'true'
+        run: uv run --no-sync python -m pytest -q testcases/pytests
+
+  rust-validation:
+    name: Rust formatting, lint, and tests
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo dependencies and build outputs
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust tests
+        run: cargo test --workspace --all-targets

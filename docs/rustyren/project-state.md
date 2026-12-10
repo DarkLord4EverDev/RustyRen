@@ -1,0 +1,112 @@
+# RustyRen project state
+
+**Phase:** Phase 0 — GitHub-hosted baseline validation  
+**Rust implementation:** Not started  
+**Last verified:** 2026-12-10
+
+## Repository and upstream
+
+- Fork: https://github.com/DarkLord4EverDev/RustyRen
+- Parent: https://github.com/renpy/renpy
+- Default branch: `master`
+- Upstream and fork master both pointed to `17004727c7f7f7fb48a3b010d60eeb3a20db01f9` at initial verification.
+- Research branch: `work/DarkLord4EverDev/phase-0-baseline`
+- Current CI branch: `work/DarkLord4EverDev/github-ci-baseline`
+- The root source tree and root `AGENTS.md` remain upstream-owned; migration documentation stays under `docs/rustyren/`.
+
+## Version and build notes
+
+- The current upstream master source reports development version `8.99.99` in `setup.py` and `pyproject.toml`.
+- The project requires Python `>=3.12.8,<3.13`.
+- The upstream README documents Ubuntu/Debian build dependencies: a C/C++ toolchain, Python development headers, Assimp, FFmpeg development libraries, HarfBuzz, FreeType, FriBidi, SDL3, SDL3_image, libpng, and pkg-config.
+- `setup.py` generates Cython sources and compiles the native extension modules. The documented development workflow is `uv sync` followed by `./run.sh --build`; the latter builds without launching the graphical engine.
+- Do not treat a Python syntax check or a successful extension build alone as proof of complete game/runtime compatibility.
+
+## GitHub Actions validation strategy
+
+Workflow: `.github/workflows/ci.yml`
+
+All required work runs on GitHub-hosted runners. The workflow has a small change-classification job followed by independent validation jobs. Documentation-only changes are filtered out. Feature-branch pushes do not launch duplicate push runs; pull requests are validated through the pull-request event. Superseded runs on the same ref are cancelled.
+
+### Pull request tier
+
+- Classify changed paths before starting expensive jobs.
+- Python source validation runs for Python changes and workflow changes.
+- Native build and parser tests run for C/Cython/native build inputs, parser/lexer/AST changes, test changes, native dependency manifest changes, and workflow changes.
+- Rust formatting, Clippy, and tests run when a Cargo workspace or Rust source paths are introduced.
+- Python-only changes outside the parser/native boundary avoid the native extension build.
+- A full validation path remains available through manual dispatch.
+
+### Main-branch tier
+
+Every push to `master` runs Python source validation and the native extension build/parser tests. This provides a full baseline after merged changes, even when the pull-request tier selected only targeted checks.
+
+### Scheduled and release tier
+
+A weekly scheduled run, published release, or manual dispatch runs the full upstream pytest suite after building the native extensions. This is the comprehensive regression tier; it is not substituted for the focused PR checks.
+
+### Jobs and caching
+
+1. **Classify changed components**
+   - Uses the pull request base SHA and checked-out head SHA to classify changed paths.
+   - Non-PR events force the main-branch/full validation path.
+2. **Python source validation** (Ubuntu 24.04)
+   - Sets up Python 3.12.
+   - Compiles Python sources under `renpy/`, `scripts/`, and `testcases/pytests/`.
+   - Runs the dependency-light upstream checksum test.
+   - Uses setup-python's pip cache.
+3. **Native extension build and parser tests** (Ubuntu 26.04)
+   - Ubuntu 26.04 is required because Ubuntu 24.04's Noble repositories do not provide `libsdl3-dev` or `libsdl3-image-dev`.
+   - Reads the apt dependency list from `ci/native-packages.txt`.
+   - Caches downloaded `.deb` files only, excluding apt's protected `partial` directory. The runner owns the archive directory before cache restore; the key rotates weekly and falls back to the latest compatible package cache.
+   - Caches ccache objects under its default `~/.cache/ccache` directory; the cache is bounded to 300 MB and uses per-commit keys with restore prefixes.
+   - Reuses uv's dependency cache, keyed from `pyproject.toml`.
+   - Installs upstream development dependencies with `uv sync`.
+   - Builds native extensions with `uv run --no-sync ./run.sh --build`.
+   - Runs `testcases/pytests/test_parser.py`; the scheduled/release tier additionally runs `python -m pytest -q testcases/pytests`.
+4. **Rust validation**
+   - Prepared for the first Cargo workspace.
+   - Runs rustfmt, Clippy with warnings denied, and workspace tests.
+   - Uses a Cargo registry/git/build cache.
+   - No Cargo workspace is created until a first Rust boundary is selected.
+
+### Measured baseline and cache findings
+
+On 2026-12-10, the earlier native workflow revision completed successfully:
+- Python 3.12 source compilation and checksum test passed.
+- Native dependencies installed on Ubuntu 26.04.
+- `uv sync` passed.
+- `uv run --no-sync ./run.sh --build` passed.
+- The parser suite passed: **14 tests**.
+
+The first optimized run (workflow run `48612764608`) also passed both jobs and all 14 parser tests. Its logs exposed two cache implementation defects:
+- ccache was pointed at the literal `~/.cache/ccache` environment string, so its expected directory was not created and no compiler cache was saved.
+- The apt cache included `/var/cache/apt/archives/partial`, which caused the cache-save tar step to fail due to permissions.
+- The uv cache restored successfully (about 2 MB in the observed run).
+
+The corrected workflow run (`48615741496`) completed successfully. The apt cache saved about 86 MB of downloaded packages, and the ccache archive saved about 34 MB; the uv cache restored about 2 MB. The first ccache population reported 2 hits and 75 misses among 77 cacheable compiler calls (63 calls were uncacheable). A follow-up run (`48617026778`) restored the ccache archive and produced 77/77 (100%) cache hits for the repeated native compilation; the native build and 14 parser tests passed again. The apt archive restore initially failed because the cache action's runner user could not write into the root-owned `/var/cache/apt/archives` directory. The workflow now gives the runner ownership before restore, rotates the apt cache key weekly, and retains restore prefixes for both the current key format and the original cache. Run `48618345239` verified the fix: the 82 MB apt archive restored successfully, the 33 MB ccache archive restored, and the uv cache restored. The native build and all 14 parser tests passed again. The compiler cache reported 76/77 hits before the build and 77/77 hits after it.
+
+The same run spent roughly 2.5 minutes installing native dependencies and roughly 2.5 minutes building native extensions. A prebuilt GHCR environment may reduce runner setup time, but it is not enabled yet: its Python 3.12 headers/runtime and compiled extensions must first be proven compatible in a reproducible image build. Avoid introducing a second unverified build environment merely to reduce workflow YAML.
+
+The workflow does not package the launcher or prove complete game/runtime compatibility.
+
+## Phase 0 acceptance criteria
+
+- [x] Verify the fork is a real fork of `renpy/renpy`.
+- [x] Verify fork master matches upstream master at a recorded commit.
+- [x] Create migration and CI branches without modifying upstream engine files.
+- [x] Add the first GitHub-hosted source-validation workflow.
+- [x] Verify the source-validation job on GitHub.
+- [x] Map the native dependency list and build command to upstream documentation.
+- [x] Detect and document missing SDL3 packages on Ubuntu 24.04.
+- [x] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
+- [x] Record the successful native baseline commands and results.
+- [x] Verify ccache saves, restores on a subsequent run, and produces 77/77 compiler-cache hits.
+- [x] Verify the apt cache restores successfully after fixing directory ownership and adding weekly rotation.
+- [ ] Verify change classification skips the native job for unrelated Python-only changes.
+- [ ] Verify scheduled/release full-suite validation.
+- [ ] Select the first Rust migration boundary based on dependency and compatibility research.
+
+## Next step
+
+Validate the change classifier with a Python-only change and confirm the comprehensive scheduled/release suite. The native package, compiler, and uv caches have now been verified across repeated GitHub Actions runs. Once the workflow is stable, use its timings to decide whether a prebuilt GHCR image is worth maintaining. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
