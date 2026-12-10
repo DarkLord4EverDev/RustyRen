@@ -44,7 +44,7 @@ jobs:
 
   native-build:
     name: Native extension build and parser tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
 
     steps:
