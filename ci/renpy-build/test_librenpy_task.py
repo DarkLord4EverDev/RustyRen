@@ -13,7 +13,7 @@ import tempfile
 def main() -> None:
     repo = Path(__file__).resolve().parents[2]
     builder = Path(os.environ["RENPY_BUILD_DIR"]).resolve()
-    rust_source = repo / "ci" / "rust-integration" / "abi_probe.rs"
+    rust_source = repo / "rust" / "src" / "lib.rs"
 
     if not rust_source.is_file():
         raise SystemExit(f"Rust probe source not found: {rust_source}")
@@ -70,8 +70,8 @@ def main() -> None:
                 "cc",
                 "-std=c11",
                 "-O2",
-                str(repo / "ci" / "rust-integration" / "abi_probe_main.c"),
-                str(repo / "ci" / "rust-integration" / "abi_probe_wrapper.c"),
+                str(repo / "ci" / "rust-integration" / "hash_probe_main.c"),
+                str(repo / "ci" / "rust-integration" / "hash_probe_wrapper.c"),
                 str(archive),
                 "-o",
                 str(executable),
@@ -80,7 +80,7 @@ def main() -> None:
         )
         subprocess.run([str(executable)], check=True)
 
-        print("PASS: actual renpy-build librenpy task archived and linked the Rust object.")
+        print("PASS: actual renpy-build librenpy task archived and linked the Rust FNV hash object.")
 
     # A non-selected target must keep the existing C-only archive path.
     with tempfile.TemporaryDirectory(prefix="rustyren-librenpy-fallback-") as temporary:
