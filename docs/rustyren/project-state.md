@@ -2,7 +2,7 @@
 
 **Phase:** Phase 1 — Rust build integration research  
 **Rust implementation:** Not started; integration research first  
-**Last verified:** 2026-12-10
+**Last verified:** 2026-12-11
 
 ## Current migration assessment
 
@@ -10,7 +10,9 @@
 - The user approved the sequence: cross-platform build integration and CI optimization first; FNV implementation second.
 - First migration candidate remains stable FNV-1a `hash32` / `hash64` in `renpy/astsupport.pyx`.
 - No Cargo workspace, Rust source, or engine code has been added. The existing Cython implementation remains authoritative.
-- Current integration question: whether the official `renpy-build` distribution pipeline can consume a per-target Rust static archive without introducing a separate Python extension or breaking Android, iOS, and web builds.
+- The official `renpy-build` target matrix includes Linux x86_64/aarch64, Windows x86_64, macOS x86_64/arm64, Android x86_64/arm64/armeabi-v7a, iOS device/simulator targets, and web/WASM.
+- The release builder's `tasks/librenpy.py` compiles Setup-listed C/C++ sources into objects and archives them into `librenpy.a`. Its extension documentation describes C-source extensions for desktop/mobile targets and excludes web; web has a separate Emscripten Cython task.
+- Leading integration option: compile a dependency-free `no_std` Rust object per target and add it to the existing archive, keeping Cython responsible for Python conversion and the current public API. This is a candidate only; no object or engine code exists yet.
 
 ## Repository and upstream
 
@@ -119,4 +121,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Map the official `renpy-build` distribution pipeline and its target toolchains. Determine whether it can build and link a Rust static archive for each supported target, including Android, iOS, and web/WASM where applicable. Then document the chosen integration architecture and add a minimal GitHub Actions-only build/link/package spike. Keep the existing verified apt, uv, and ccache optimizations intact. Do not create the production Cargo workspace or modify engine code until the integration spike is viable. After integration is proven, implement the reversible FNV parity prototype with the Cython fallback retained. All required work remains in GitHub; no local device/compiler setup is required.
+Build a CI-only `no_std` object/archive spike first. Validate host linking and cross-target object generation against the official target matrix, beginning with Linux x86_64 and Android arm64. Then expand to Windows, macOS, iOS, and WASM, and decide where the Cython fallback remains necessary. Keep the existing apt, uv, and ccache optimizations intact. Once the integration path is proven, implement the reversible FNV parity prototype with the Cython fallback retained. All required work remains in GitHub; no local device/compiler setup is required.
