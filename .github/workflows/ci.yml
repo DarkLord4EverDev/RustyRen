@@ -128,13 +128,21 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Prepare apt package cache
-        run: sudo mkdir -p /var/cache/apt/archives
+        run: |
+          sudo mkdir -p /var/cache/apt/archives
+          sudo chown "$(id -u):$(id -g)" /var/cache/apt/archives
+
+      - name: Set apt cache epoch
+        id: apt-cache-epoch
+        run: echo "week=$(date -u +%G%V)" >> "$GITHUB_OUTPUT"
 
       - name: Cache native build packages
         uses: actions/cache@v4
         with:
           path: /var/cache/apt/archives/*.deb
-          key: apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}
+          key: apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-${{ steps.apt-cache-epoch.outputs.week }}
+          restore-keys: |
+            apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-
 
       - name: Install native build dependencies
         run: |
