@@ -130,7 +130,6 @@ pub unsafe extern "C" fn rustyren_hash64(data: *const c_void, length: isize, kin
     hash
 }
 
-
 // CPython C API bindings used by the opt-in AST location fixer. This object is
 // linked into the native extension, where the Python runtime resolves these
 // symbols. Unit-test builds omit this section so the Rust core remains testable
@@ -404,9 +403,7 @@ unsafe fn fix_ast_node(
         return Ok(None);
     }
 
-    let (line, column) = match unsafe {
-        read_long_attribute(node, b"lineno\0".as_ptr().cast())
-    } {
+    let (line, column) = match unsafe { read_long_attribute(node, b"lineno\0".as_ptr().cast()) } {
         LongAttribute::Value(line) => {
             match unsafe { read_long_attribute(node, b"col_offset\0".as_ptr().cast()) } {
                 LongAttribute::Value(column) => {
@@ -448,8 +445,7 @@ unsafe fn fix_ast_node(
                     } else {
                         rest_line_col_delta
                     };
-                    let new_end_column =
-                        unsafe { checked_location_add(end_column, column_delta) }?;
+                    let new_end_column = unsafe { checked_location_add(end_column, column_delta) }?;
                     let new_end_line = unsafe { checked_location_add(end_line, line_delta) }?;
 
                     unsafe {
@@ -530,6 +526,11 @@ pub unsafe extern "C" fn rustyren_fix_locations(
         Err(()) => return -1,
     };
 
+    let inherited_line = match unsafe { checked_location_add(1, line_delta) } {
+        Ok(value) => value,
+        Err(()) => return -1,
+    };
+
     match unsafe {
         fix_ast_node(
             node,
@@ -538,7 +539,7 @@ pub unsafe extern "C" fn rustyren_fix_locations(
             line_delta,
             first_line_col_delta,
             rest_line_col_delta,
-            1 + line_delta,
+            inherited_line,
             first_line_col_delta,
         )
     } {
