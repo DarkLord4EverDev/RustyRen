@@ -1,0 +1,16 @@
+build-essential
+ccache
+python3-dev
+libassimp-dev
+libavcodec-dev
+libavformat-dev
+libavutil-dev
+libswresample-dev
+libswscale-dev
+libharfbuzz-dev
+libfreetype-dev
+libfribidi-dev
+libsdl3-dev
+libsdl3-image-dev
+libpng-dev
+pkg-config
