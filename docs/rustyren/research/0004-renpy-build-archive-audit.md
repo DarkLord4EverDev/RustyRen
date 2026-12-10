@@ -305,9 +305,25 @@ The Rust and Cython implementations were benchmarked in the Rust-enabled native 
 
 The measured range is 0.970x–1.035x: effectively parity, with no broad or material speedup. This is one diagnostic CI sample, not a stable performance gate, but it is sufficient to reject a default switch on performance grounds. Keep the Rust implementation opt-in as an ABI/integration proof and retain Cython as the production default. The storage-width-specialized Rust loops remove the larger Unicode regressions seen in the first measurement, but do not change that decision.
 
+### LocationFixer experiment: no-go
+
+A Rust implementation using the CPython C API was built and exercised through the real native extension. The archive-link probes and target compilation passed, and the benchmark verified identical AST location output against the retained Python implementation for all three cases. However, the Rust path was consistently slower:
+
+| Case | Python ns/tree | Rust ns/tree | Rust speedup |
+|---|---:|---:|---:|
+| Small expression | 21,862.58 | 27,643.86 | 0.791x |
+| Function body with missing locations | 61,454.83 | 75,097.98 | 0.818x |
+| Nested calls | 71,312.58 | 85,485.60 | 0.834x |
+
+The Rust path took approximately 20–26% longer. The implementation is therefore not merged and must not replace the Python path. The likely cost is the repeated CPython attribute, iterator, and reference-management calls, which outweigh the Python recursion frames removed by the port. Keep the original Python implementation as the production path.
+
+### Next profile-driven candidate
+
+In the same representative compile profile, `renpy.lexer.list_logical_lines` ran 116 times and accumulated 0.2040 seconds, including 0.1436 seconds of self time. Its whole-file scanner loop is a better next experiment than the AST location fixer. Before porting it, isolate the scanning core from file I/O, filename handling, and string munging; benchmark representative script files; and compare the complete logical-line tuples and parse errors exactly. Do not replace the full lexer until those compatibility checks pass.
+
 Do not change unrelated digest formats:
 
 - **renpy/loader.py get_hash()** uses zlib.adler32 for resource/image invalidation. FNV is not a drop-in replacement for this behavior.
 - **renpy/script.py** uses MD5 digests in .rpyc integrity/compatibility handling. Preserve those digests to avoid serialized-file compatibility changes.
 
-The FNV boundary is now validated, but its benchmark does not justify a performance migration. The profile points to **LocationFixer.fix** and **renpy.lexer.list_logical_lines** as better candidates for subsequent performance-focused investigation. Both require focused benchmarks and parity tests before any replacement.
+The FNV boundary remains an opt-in integration proof rather than a performance migration. The LocationFixer experiment was also rejected on performance grounds. The next investigation is the logical-line scanner, with a narrow Rust boundary and exact output/error parity as requirements.
