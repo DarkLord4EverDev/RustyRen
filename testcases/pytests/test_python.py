@@ -22,12 +22,15 @@
 
 """Tests that py_compile honors the location embedded in a PyExpr when it returns an AST."""
 
+import ast
+
 import pytest
 
 import renpy
 from renpy.ast import PyExpr
+from renpy.astsupport import _rust_hash_backend_enabled
 from renpy.pyanalysis import CompilerCache
-from renpy.python import py_compile
+from renpy.python import LocationFixer, py_compile
 from renpy.sl2.slast import compile_expr
 
 FILENAME = "game/x.rpy"
@@ -123,3 +126,47 @@ def test_repeated_expression_on_line_keeps_own_column(mocker):
     second = cache.ast_exec(PyExpr("a", FILENAME, LINE, 3, None, 20))
 
     assert (first[0].col_offset, second[0].col_offset) == (5, 20)
+
+@pytest.mark.skipif(not _rust_hash_backend_enabled(), reason="Rust backend is not enabled")
+@pytest.mark.parametrize(
+    ("source", "mode"),
+    [
+        ("def f(x):\n    y = call(x + 1, [2, 3])\n    return y", "exec"),
+        ("(left + right) * call(value, option=[1, 2])", "eval"),
+    ],
+)
+def test_rust_location_fixer_matches_python(source, mode):
+    """Rust must preserve the recursive Python fixer, including missing start and end locations."""
+
+    def make_tree():
+        tree = ast.parse(source, mode=mode)
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Name) and node.id in ("right", "x"):
+                del node.lineno
+                del node.col_offset
+
+            if isinstance(node, (ast.Call, ast.List)):
+                for attribute in ("end_lineno", "end_col_offset"):
+                    if hasattr(node, attribute):
+                        delattr(node, attribute)
+
+        return tree
+
+    rust_tree = make_tree()
+    python_tree = make_tree()
+
+    line_delta = 7
+    first_line_col_delta = 4
+    rest_line_col_delta = 2
+
+    LocationFixer(rust_tree, line_delta, first_line_col_delta, rest_line_col_delta)
+
+    python_fixer = LocationFixer.__new__(LocationFixer)
+    python_fixer.line_delta = line_delta
+    python_fixer.first_line_col_delta = first_line_col_delta
+    python_fixer.rest_line_col_delta = rest_line_col_delta
+    python_fixer.fix(python_tree, 1 + line_delta, first_line_col_delta)
+
+    assert ast.dump(rust_tree, include_attributes=True) == ast.dump(python_tree, include_attributes=True)
+
