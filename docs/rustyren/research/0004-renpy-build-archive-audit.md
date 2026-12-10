@@ -170,26 +170,24 @@ The test invoked the actual `tasks.librenpy.build` task, confirmed `inittab.o` a
 The LLVM-MinGW release asset does not publish a digest in the GitHub release metadata. The workflow pins the immutable release tag and exact asset URL, checks the published byte size (88,422,244 bytes), and caches the archive. This is weaker than the checksum-verified Android NDK download and should be improved if upstream publishes a checksum.
 
 
-### Apple Xcode SDK archive and link results
+### Apple SDK task, archive-layout, and link results
 
-The macOS runner completed the actual `tasks.librenpy.build` task and linked the Rust/C archive for all five Apple targets using Xcode 16.4:
+The macOS runner exercises the actual **tasks.librenpy.build** task and links the Rust/C archive for all five Apple targets using Xcode 16.4:
 
-- Workflow run: [48635875656](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48635875656).
+- Earlier Xcode-backed run: [48635875656](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48635875656).
+- Builder SDK task audit: [PR #19](https://github.com/DarkLord4EverDev/RustyRen/pull/19), merged as **6b4891a603b614e2b55faea8ee7131cfb58774ae**.
+- Latest Apple task and link run: [48662498706](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48662498706).
 - macOS SDK: 15.5; iPhoneOS and iOS Simulator SDKs: 18.5.
 - macOS: x86_64 and arm64.
 - iOS: device arm64, simulator arm64, and simulator x86_64.
 
-For each target, the task archived `inittab.o` and `rustyren_rust_probe.o`; Xcode linked the whole archive into a Mach-O executable. `lipo` and `vtool`/load-command inspection confirmed the expected architecture and platform. These executables were **not run**.
+The test now directly invokes the pinned builder's **tasks.toolchain.build_mac**, **build_ios**, and **build_ios_sim** functions. Small deterministic fixture archives verify the expected SDK directory names, the resulting **sdk** symlinks, and the iOS .tbd rewrite that removes the unsupported **arm64e.x1-ios** target. The five link probes still use real Xcode SDKs and verify Mach-O architecture and platform metadata. The executables are **not run**.
 
-This is an Xcode SDK ABI/link probe, not validation of the release builder's osxcross SDK archives. The test uses the exact explicit Apple target triples from the pinned builder, with the runner's Xcode SDK paths. It also logs the builder's current `host_platform` values:
+This closes the task-logic and archive-layout test gap, but it does not validate the contents or provenance of the actual Apple SDK tarballs used by the release builder. The fixture archives are intentionally minimal so CI does not duplicate multi-gigabyte SDKs.
 
-- `mac/arm64`: `arm-apple-darwin21.6.0`
-- `ios/arm64` and `ios/sim-arm64`: `arm-apple-darwin`
+The **host_platform** values still look non-AArch64 for Apple arm64 targets, but the actual compiler invocations in pinned renpybuild/run.py use explicit, correct targets: **arm64-apple-macos11**, **arm64-apple-ios15.0**, and **arm64-apple-ios15.0-simulator**. The **host_platform** values are legacy metadata here, not a confirmed compiler-target blocker.
 
-The `host_platform` values look non-AArch64, but a follow-up source audit found that the actual Apple compiler invocations in `renpybuild/run.py` use explicit, correct targets: `arm64-apple-macos11`, `arm64-apple-ios15.0`, and `arm64-apple-ios15.0-simulator`. The Apple Xcode probe now uses those exact triples and asserts that each is present in the pinned builder source. The `host_platform` values are legacy metadata here, not a confirmed compiler-target blocker.
-
-There is a second compatibility mismatch on macOS x86_64: Rust 1.100.1's target minimum is macOS 10.12, while the pinned builder still links C objects with `-mmacosx-version-min=10.10`. The link succeeds with a warning, but this does not establish runtime compatibility on macOS 10.10. Preserve the existing Cython implementation on macOS x86_64 unless the project explicitly raises its deployment floor to 10.12.
-
+There is a separate macOS x86_64 deployment mismatch: Rust 1.100.1's target minimum is macOS 10.12, while the pinned builder still links C objects with **-mmacosx-version-min=10.10**. The link succeeds with a warning, but runtime compatibility on macOS 10.10 is not proven. Preserve the existing Cython implementation on macOS x86_64 unless the project explicitly raises its deployment floor to 10.12.
 
 ### Emscripten WebAssembly archive, link, and runtime result
 
@@ -220,17 +218,19 @@ The follow-up goes one step beyond the static archive and exercises the pinned b
 To keep this test focused and fast, unrelated third-party libraries and the CPython import-table function are link-only stubs. The runtime C source is a minimal fixture that exposes the same launcher entry points, not the full upstream `librenpython.c`. This proves the builder's link/staging path carries and resolves a Rust archive object; it does **not** prove a full CPython embedding, complete Ren'Py runtime, or packaged game compatibility.
 
 
-### Linux aarch64 archive and final-link result
+### Linux AArch64 archive and final-link result
 
-The Linux aarch64 probe runs the actual `tasks.librenpy.build` task and links the resulting archive into a target-matched ELF executable:
+The Linux AArch64 probe now exercises the pinned release builder's actual Jammy sysroot task and Clang/LLD link path:
 
-- Workflow run: [48649268366](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48649268366).
-- Rust target: `aarch64-unknown-linux-gnu`, Rust 1.100.1.
-- C compiler/linker and archiver: Ubuntu's `aarch64-linux-gnu-gcc` and `aarch64-linux-gnu-ar` cross toolchain.
-- The archive contains `inittab.o` and `rustyren_rust_probe.o`.
-- The final executable's ELF header reports AArch64.
+- PR #18: [test: link Linux AArch64 against the real Jammy sysroot](https://github.com/DarkLord4EverDev/RustyRen/pull/18), merged as **064cf1f32dbdfebb441d7531ac6d7c950839b4d4**.
+- Successful integration run: [48660645980](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48660645980).
+- Rust target: **aarch64-unknown-linux-gnu**, Rust 1.100.1.
+- The test invokes the pinned **tasks.sysroot.install_linux** task to populate the builder-configured Jammy arm64 sysroot using debootstrap.
+- It verifies the sysroot contains libc headers, **Scrt1.o**, **crti.o**, and the **libc.so** linker script.
+- The actual **tasks.librenpy.build** task archives **inittab.o** and **rustyren_rust_probe.o**.
+- Release-builder Clang 22 and LLD link the archive against that Jammy sysroot. **readelf** confirms an ELF64, little-endian AArch64 executable.
 
-This is a target-matched GNU cross-link proof, not a test of the release builder's custom Clang/sysroot configuration. The executable is inspected, not run on the x86_64 runner.
+The cross-compiled executable is inspected, not run on the x86_64 runner. The debootstrap package archive cache is keyed to the pinned upstream sysroot task to avoid repeating package downloads. This closes the previous gap where the final link used Ubuntu's cross-GCC sysroot instead of the release builder's configured sysroot.
 
 ### Android ABI matrix result
 
@@ -248,18 +248,30 @@ The Android executables are inspected, not run on Android devices. The test uses
 
 ## Remaining proof gates
 
-1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
-2. [x] Build and archive target-matched Rust objects through the actual `librenpy` task for Android arm64-v8a, x86_64, and armeabi-v7a.
+1. [x] Build and archive the Rust object through the actual **librenpy** task for Linux x86_64.
+2. [x] Build and archive target-matched Rust objects through the actual **librenpy** task for Android arm64-v8a, x86_64, and armeabi-v7a.
 3. [x] Verify final linking for all three Android ABIs with NDK r29, API 21, and the builder's 16 KB page-size link setting.
-4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets using the exact target triples in the pinned builder. The release builder's separate osxcross SDK archives are not tested.
+4. [x] Exercise the pinned builder's macOS, iOS device, and iOS Simulator SDK extraction tasks with deterministic fixture archives; link all five Apple targets against real Xcode SDKs. The actual release-builder SDK archive payloads are still not validated.
 5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
 6. [x] Verify Emscripten archive, final-link, and Node runtime behavior for the minimal Rust/C ABI probe.
-7. [x] Verify the Linux x86_64 `renpython` build/link/staging tasks resolve and execute a Rust-backed C ABI probe through both generated launchers. Third-party libraries and the runtime C source are test stubs.
-8. [x] Validate Linux aarch64 archive/final linking with a target-matched GNU cross toolchain. The release builder's custom Clang/sysroot path remains untested.
+7. [x] Verify the Linux x86_64 renpython build/link/staging tasks resolve and execute a Rust-backed C ABI probe through both generated launchers. Third-party libraries and the runtime C source are test stubs.
+8. [x] Validate Linux AArch64 archive/final linking with both a target-matched GNU cross toolchain and the release builder's own Jammy sysroot plus Clang 22/LLD.
 9. Import and call the Rust-backed function in a complete packaged Ren'Py runtime for each supported family before removing any fallback.
-10. Validate the release builder's actual Apple SDK archive path and resolve the macOS x86_64 deployment-floor mismatch.
-11. Validate Linux aarch64 with the release builder's own Clang/sysroot configuration, not only Ubuntu's GCC cross toolchain.
+10. Validate the actual upstream Apple SDK archive payloads and resolve the macOS x86_64 deployment-floor mismatch.
+11. Profile and select the first real Ren'Py subsystem; establish parity tests and benchmarks before replacing any existing implementation.
 
 ## Recommendation
 
-The minimal archive/link integration is demonstrated across Linux x86_64/aarch64, all three Android ABIs, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64's release-builder Clang/sysroot path, macOS x86_64's deployment-floor mismatch, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The minimal archive/link integration is demonstrated across Linux x86_64 and AArch64, all three Android ABIs, Windows x86_64, Apple Xcode SDK targets, and Emscripten. Linux x86_64 also reaches the actual renpython link and launcher staging tasks. The Linux AArch64 path now uses the release builder's actual Jammy sysroot and Clang 22/LLD. The pinned Apple SDK extraction tasks are exercised with deterministic archive fixtures, while the Apple link probes use real Xcode SDKs.
+
+This is still not a production Ren'Py build: complete runtime packaging and game compatibility remain open; the actual release-builder Apple SDK archive payloads are not validated; and macOS x86_64's deployment-floor mismatch remains unresolved. Keep the builder hook opt-in and Cython authoritative until a complete runtime and game-compatibility gate passes.
+
+### Hashing and first-subsystem selection
+
+Do **not** replace existing hashes with FNV as an initial migration:
+
+- renpy/loader.py get_hash() streams image/resource data through zlib.adler32; renpy/display/im.py uses that value in image invalidation. FNV is not a drop-in replacement for this existing behavior.
+- renpy/script.py uses MD5 digests in .rpyc integrity/compatibility handling. Changing that digest would risk serialized-file compatibility.
+- The lexer already has Cython-native matching helpers in renpy/lexersupport.pyx for whitespace, logical words, operators, and strings. Replacing them with Rust without a benchmark could merely exchange one native implementation for another.
+
+The first Rust subsystem should be selected from measured runtime or startup profiles, not from the convenience of a hash function. Require a stable C/Python boundary, parity tests against the existing implementation, and repeatable before/after benchmarks. Until that evidence exists, retain Adler-32, MD5, and the Cython lexer helpers unchanged.
