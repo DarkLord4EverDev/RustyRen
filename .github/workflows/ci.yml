@@ -72,7 +72,7 @@ jobs:
           echo "comprehensive=false" >> "$GITHUB_OUTPUT"
           git diff --name-only "$BASE_SHA" "$GITHUB_SHA" > changed-files.txt
 
-          if grep -Eq '\\.py$|^\\.github/workflows/' changed-files.txt; then
+          if grep -Eq '\.py$|^\.github/workflows/' changed-files.txt; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
