@@ -56,6 +56,12 @@ cdef extern from *:
         (void)data; (void)length; (void)kind;
         return 0;
     }
+    static int rustyren_fix_locations(PyObject *node, PyObject *iter_child_nodes, Py_ssize_t line_delta, Py_ssize_t first_line_col_delta, Py_ssize_t rest_line_col_delta)
+    {
+        (void)node; (void)iter_child_nodes; (void)line_delta;
+        (void)first_line_col_delta; (void)rest_line_col_delta;
+        return 0;
+    }
     static int rustyren_hash_enabled(void) { return 0; }
     #endif
     """
