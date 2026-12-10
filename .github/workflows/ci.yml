@@ -232,6 +232,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      - name: Benchmark Rust AST location fixer
+        if: needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+        run: uv run --no-sync python ci/benchmarks/benchmark_location_fixer.py
+
+      - name: Upload LocationFixer benchmark results
+        if: always() && needs.changes.outputs.rust == 'true' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renpy-location-fixer-benchmark-${{ github.sha }}
+          path: tmp/renpy-location-fixer-benchmark/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Profile representative Ren'Py script compilation
         if: needs.changes.outputs.benchmark == 'true'
         run: uv run --no-sync python ci/benchmarks/profile_script_compile.py
