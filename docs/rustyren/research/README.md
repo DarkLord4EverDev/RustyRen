@@ -7,3 +7,4 @@ Research notes must identify the upstream commit examined and distinguish verifi
 
 - [0002: First Rust boundary candidates](0002-first-rust-boundary.md) compares stable FNV hashing, lexer helpers, and color operations. It recommends the hash functions as the first proof-of-integration candidate.
 - [0003: Rust build integration](0003-rust-build-integration.md) records the human-approved order: solve cross-platform build and packaging integration first, optimize CI, then implement the FNV compatibility prototype.
+- [0004: Real renpy-build archive audit](0004-renpy-build-archive-audit.md) maps the actual release-builder task, toolchains, target triples, and the separate-repository integration requirement.
