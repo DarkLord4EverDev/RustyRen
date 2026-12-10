@@ -143,6 +143,7 @@ jobs:
           key: apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-${{ steps.apt-cache-epoch.outputs.week }}
           restore-keys: |
             apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}-
+            apt-ubuntu-26.04-${{ hashFiles('ci/native-packages.txt') }}
 
       - name: Install native build dependencies
         run: |
