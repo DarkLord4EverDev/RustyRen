@@ -50,7 +50,7 @@ def main() -> None:
         list_logical_lines(filename, source)
 
     samples = []
-    output_digest = hashlib.sha256()
+    output_digest = None
     output_lines = 0
 
     for _ in range(REPEATS):
@@ -65,7 +65,12 @@ def main() -> None:
 
         elapsed = time.perf_counter() - started
         samples.append(elapsed)
-        output_digest.update(digest.digest())
+        current_digest = digest.hexdigest()
+
+        if output_digest is not None and current_digest != output_digest:
+            raise AssertionError("Logical-line output changed between benchmark passes.")
+
+        output_digest = current_digest
         output_lines = line_count
 
     median_seconds = statistics.median(samples)
@@ -79,7 +84,7 @@ def main() -> None:
         "median_seconds_per_pass": round(median_seconds, 6),
         "median_ns_per_source_byte": round(median_seconds * 1_000_000_000 / max(corpus_bytes, 1), 3),
         "median_source_bytes_per_second": round(corpus_bytes / max(median_seconds, 1e-12), 2),
-        "output_digest": output_digest.hexdigest(),
+        "output_digest": output_digest,
         "backend": "Python list_logical_lines baseline",
     }
 
