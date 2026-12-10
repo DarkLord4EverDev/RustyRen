@@ -16,6 +16,10 @@ import subprocess
 import sys
 import timeit
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from renpy.astsupport import (
     _hash32_cython,
     _hash64_cython,
@@ -25,7 +29,6 @@ from renpy.astsupport import (
 )
 
 
-ROOT = Path(__file__).resolve().parents[2]
 CASES = (
     ("empty", ""),
     ("short-ascii-expression", "x + 1"),
