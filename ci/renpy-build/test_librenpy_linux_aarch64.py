@@ -69,6 +69,19 @@ def main() -> None:
         if not expected.issubset(set(members)):
             raise SystemExit(f"Linux aarch64 archive members missing: expected {expected}, got {members}")
 
+        python_stub = root / "python_import_stub.c"
+        python_stub.write_text(
+            """
+struct _inittab { const char *name; void *(*initfunc)(void); };
+int PyImport_ExtendInittab(struct _inittab *entries)
+{
+    (void) entries;
+    return 0;
+}
+""",
+            encoding="utf-8",
+        )
+
         executable = root / "rustyren-linux-aarch64-probe"
         subprocess.run(
             [
@@ -80,6 +93,7 @@ def main() -> None:
                 str(renpy_src),
                 str(repo / "ci" / "rust-integration" / "abi_probe_main.c"),
                 str(repo / "ci" / "rust-integration" / "abi_probe_wrapper.c"),
+                str(python_stub),
                 "-Wl,--whole-archive",
                 str(archive),
                 "-Wl,--no-whole-archive",
