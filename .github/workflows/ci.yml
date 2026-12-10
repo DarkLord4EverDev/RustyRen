@@ -166,12 +166,16 @@ jobs:
       - name: Install upstream development dependencies
         run: uv sync
 
+      - name: Inspect restored compiler cache
+        run: ccache --show-stats
+
       - name: Build Ren'Py native extensions
         env:
           CC: ccache gcc
           CXX: ccache g++
         run: |
           ccache --max-size=300M
+          ccache --zero-stats
           uv run --no-sync ./run.sh --build
 
       - name: Show compiler cache statistics
