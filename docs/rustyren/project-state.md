@@ -1,14 +1,16 @@
 # RustyRen project state
 
-**Phase:** Phase 1 — first Rust boundary assessment  
-**Rust implementation:** Not started; candidate assessment only  
+**Phase:** Phase 1 — Rust build integration research  
+**Rust implementation:** Not started; integration research first  
 **Last verified:** 2026-12-10
 
 ## Current migration assessment
 
-- Research note: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md).
-- Leading candidate: stable FNV-1a `hash32` / `hash64` functions in `renpy/astsupport.pyx`, pending human approval and a cross-platform Rust build-integration plan.
-- No Cargo workspace or engine code has been added. The existing Cython implementation remains authoritative.
+- Research notes: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md) and [0003 — Rust build integration](research/0003-rust-build-integration.md).
+- The user approved the sequence: cross-platform build integration and CI optimization first; FNV implementation second.
+- First migration candidate remains stable FNV-1a `hash32` / `hash64` in `renpy/astsupport.pyx`.
+- No Cargo workspace, Rust source, or engine code has been added. The existing Cython implementation remains authoritative.
+- Current integration question: whether the official `renpy-build` distribution pipeline can consume a per-target Rust static archive without introducing a separate Python extension or breaking Android, iOS, and web builds.
 
 ## Repository and upstream
 
@@ -117,4 +119,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Validate the change classifier with a Python-only change and confirm the comprehensive scheduled/release suite. The native package, compiler, and uv caches have now been verified across repeated GitHub Actions runs. Once the workflow is stable, use its timings to decide whether a prebuilt GHCR image is worth maintaining. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Map the official `renpy-build` distribution pipeline and its target toolchains. Determine whether it can build and link a Rust static archive for each supported target, including Android, iOS, and web/WASM where applicable. Then document the chosen integration architecture and add a minimal GitHub Actions-only build/link/package spike. Keep the existing verified apt, uv, and ccache optimizations intact. Do not create the production Cargo workspace or modify engine code until the integration spike is viable. After integration is proven, implement the reversible FNV parity prototype with the Cython fallback retained. All required work remains in GitHub; no local device/compiler setup is required.
