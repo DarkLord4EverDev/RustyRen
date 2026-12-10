@@ -63,6 +63,50 @@ cdef extern from *:
     uint64_t rustyren_hash64(const void *data, Py_ssize_t length, int kind)
 
 
+cdef unsigned int hash32_cython_impl(str us):
+    cdef unsigned int rv = 0x811c9dc5
+    cdef Py_UCS4 u
+
+    for u in us:
+        rv ^= <unsigned int> u
+        rv *= <unsigned int> 0x01000193
+
+    return rv
+
+
+cdef unsigned long long hash64_cython_impl(str us):
+    cdef unsigned long long rv = 0xcbf29ce484222325
+    cdef Py_UCS4 u
+
+    for u in us:
+        rv ^= <unsigned int> u
+        rv *= <unsigned long long> 0x100000001b3
+
+    return rv
+
+
+# These private entry points expose the original Cython loops for parity tests
+# and apples-to-apples benchmarks. Production callers should use hash32/hash64.
+cpdef unsigned int _hash32_cython(s):
+    if type(s) is not str:
+        s = str(s)
+
+    cdef str us = <str> s
+    return hash32_cython_impl(us)
+
+
+cpdef unsigned long long _hash64_cython(s):
+    if type(s) is not str:
+        s = str(s)
+
+    cdef str us = <str> s
+    return hash64_cython_impl(us)
+
+
+cpdef bint _rust_hash_backend_enabled():
+    return rustyren_hash_enabled()
+
+
 cpdef unsigned int hash32(s):
 
     if type(s) is not str:
@@ -73,14 +117,7 @@ cpdef unsigned int hash32(s):
     if rustyren_hash_enabled():
         return rustyren_hash32(PyUnicode_DATA(us), PyUnicode_GET_LENGTH(us), PyUnicode_KIND(us))
 
-    cdef unsigned int rv = 0x811c9dc5
-    cdef Py_UCS4 u
-
-    for u in us:
-        rv ^= <unsigned int> u
-        rv *= <unsigned int> 0x01000193
-
-    return rv
+    return hash32_cython_impl(us)
 
 
 cpdef unsigned long long hash64(s):
@@ -93,14 +130,7 @@ cpdef unsigned long long hash64(s):
     if rustyren_hash_enabled():
         return rustyren_hash64(PyUnicode_DATA(us), PyUnicode_GET_LENGTH(us), PyUnicode_KIND(us))
 
-    cdef unsigned long long rv = 0xcbf29ce484222325
-    cdef Py_UCS4 u
-
-    for u in us:
-        rv ^= <unsigned int> u
-        rv *= <unsigned long long> 0x100000001b3
-
-    return rv
+    return hash64_cython_impl(us)
 
 
 PY_STRICT = 0x80
