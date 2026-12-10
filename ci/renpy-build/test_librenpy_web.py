@@ -58,6 +58,9 @@ def main() -> None:
 
         context = Context("web", "wasm", root, argparse.Namespace())
         context.set_names("arch", "build", "librenpy")
+        emscripten_pyx = context.install / "emscripten_pyx"
+        emscripten_pyx.mkdir(parents=True, exist_ok=True)
+        (emscripten_pyx / "Setup").write_text("", encoding="utf-8")
         context.env("EM_COMPILER_WRAPPER", "")
         context.env("EM_CACHE", os.environ["EM_CACHE"])
         context.env("CFLAGS", "-O2")
