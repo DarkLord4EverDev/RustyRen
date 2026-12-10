@@ -25,7 +25,98 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Select integration probes
+    runs-on: ubuntu-24.04
+    outputs:
+      all: ${{ steps.paths.outputs.all }}
+      linux: ${{ steps.paths.outputs.linux }}
+      android: ${{ steps.paths.outputs.android }}
+      windows: ${{ steps.paths.outputs.windows }}
+      apple: ${{ steps.paths.outputs.apple }}
+      web: ${{ steps.paths.outputs.web }}
+
+    steps:
+      - name: Check out the compared commits
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Classify changed integration paths
+        id: paths
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          all=false
+          linux=false
+          android=false
+          windows=false
+          apple=false
+          web=false
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            all=true
+          else
+            if [[ "$EVENT_NAME" == "pull_request" ]]; then
+              base="$PR_BASE_SHA"
+              head="$PR_HEAD_SHA"
+            else
+              base="$PUSH_BEFORE_SHA"
+              head="$GITHUB_SHA"
+            fi
+
+            if [[ -z "$base" || "$base" == "0000000000000000000000000000000000000000" ]]; then
+              all=true
+            else
+              git diff --name-only "$base" "$head" > "$RUNNER_TEMP/changed-files"
+
+              while IFS= read -r changed_path; do
+                case "$changed_path" in
+                  .github/workflows/renpy-build-integration-probe.yml|ci/rust-integration/*|ci/renpy-build/patches/*)
+                    all=true
+                    ;;
+                  ci/renpy-build/test_librenpy_task.py|ci/renpy-build/test_renpython_linux.py)
+                    linux=true
+                    ;;
+                  ci/renpy-build/test_librenpy_android.py)
+                    android=true
+                    ;;
+                  ci/renpy-build/test_librenpy_windows.py)
+                    windows=true
+                    ;;
+                  ci/renpy-build/test_librenpy_apple.py)
+                    apple=true
+                    ;;
+                  ci/renpy-build/test_librenpy_web.py)
+                    web=true
+                    ;;
+                  ci/renpy-build/*)
+                    # Unknown shared builder input: validate every target.
+                    all=true
+                    ;;
+                esac
+              done < "$RUNNER_TEMP/changed-files"
+            fi
+          fi
+
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+          echo "linux=$linux" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "windows=$windows" >> "$GITHUB_OUTPUT"
+          echo "apple=$apple" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+
+          cat "$RUNNER_TEMP/changed-files" 2>/dev/null || true
+          echo "Run all targets: $all"
+          echo "Linux: $linux; Android: $android; Windows: $windows; Apple: $apple; Web: $web"
+
   linux-x86_64-archive:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.linux == 'true'
     name: Actual librenpy task - Linux x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -70,6 +161,8 @@ jobs:
         run: python ci/renpy-build/test_renpython_linux.py
 
   android-arm64-archive:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.android == 'true'
     name: Actual librenpy task - Android arm64
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -155,6 +248,8 @@ jobs:
         run: python ci/renpy-build/test_librenpy_android.py
 
   windows-x86_64-archive:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.windows == 'true'
     name: Actual librenpy task - Windows x86_64
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -240,6 +335,8 @@ jobs:
         run: python ci/renpy-build/test_librenpy_windows.py
 
   apple-xcode-sdk-archive:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.apple == 'true'
     name: Apple Xcode SDK archive and link probes
     runs-on: macos-15-intel
     timeout-minutes: 30
@@ -314,6 +411,8 @@ jobs:
         run: python ci/renpy-build/test_librenpy_apple.py
 
   web-wasm-archive:
+    needs: changes
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.web == 'true'
     name: Emscripten WebAssembly archive and runtime probe
     runs-on: ubuntu-24.04
     timeout-minutes: 60
