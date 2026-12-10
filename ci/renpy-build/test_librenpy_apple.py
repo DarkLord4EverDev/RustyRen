@@ -55,16 +55,19 @@ def write_sdk_archive(path: Path, mode: str, sdk_name: str, *, include_tbd: bool
     with tarfile.open(path, mode) as archive:
         directory = tarfile.TarInfo(f"{sdk_name}/")
         directory.type = tarfile.DIRTYPE
+        directory.mode = 0o755
         archive.addfile(directory)
 
         settings = tarfile.TarInfo(f"{sdk_name}/SDKSettings.plist")
         settings_data = b"<plist><dict/></plist>\n"
+        settings.mode = 0o644
         settings.size = len(settings_data)
         archive.addfile(settings, io.BytesIO(settings_data))
 
         if include_tbd:
             tbd = tarfile.TarInfo(f"{sdk_name}/usr/lib/libfixture.tbd")
             tbd_data = b"targets: [ arm64-ios, arm64e-ios, arm64e.x1-ios ]\n"
+            tbd.mode = 0o644
             tbd.size = len(tbd_data)
             archive.addfile(tbd, io.BytesIO(tbd_data))
 
