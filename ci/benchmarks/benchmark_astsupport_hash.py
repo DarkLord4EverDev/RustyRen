@@ -20,15 +20,6 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from renpy.astsupport import (
-    _hash32_cython,
-    _hash64_cython,
-    _rust_hash_backend_enabled,
-    hash32,
-    hash64,
-)
-
-
 CASES = (
     ("empty", ""),
     ("short-ascii-expression", "x + 1"),
@@ -50,6 +41,14 @@ def benchmark(function, value: str, loops: int, repeats: int = 7) -> float:
 
 
 def main() -> None:
+    from renpy.astsupport import (
+        _hash32_cython,
+        _hash64_cython,
+        _rust_hash_backend_enabled,
+        hash32,
+        hash64,
+    )
+
     if not _rust_hash_backend_enabled():
         raise SystemExit("Rust hash backend is not enabled in this native extension build.")
 
