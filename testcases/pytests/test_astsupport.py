@@ -26,7 +26,15 @@ import pickle
 
 import pytest
 
-from renpy.astsupport import PY_STRICT, PyExpr, _hash32_cython, _hash64_cython, hash32, hash64, make_pyexpr
+from renpy.astsupport import (
+    PY_STRICT,
+    PyExpr,
+    _hash32_cython,
+    _hash64_cython,
+    hash32,
+    hash64,
+    make_pyexpr,
+)
 
 
 @pytest.mark.parametrize(
