@@ -73,6 +73,7 @@ int launcher_main(int argc, char **argv)
         (renpy_src / "Setup.tfd").write_text("", encoding="utf-8")
         (renpy_src / "Python.h").write_text(
             "#include <stddef.h>\n"
+            "#define PyMODINIT_FUNC void *\\n"
             "struct _inittab { const char *name; void *(*initfunc)(void); };\n"
             "int PyImport_ExtendInittab(struct _inittab *);\n",
             encoding="utf-8",
