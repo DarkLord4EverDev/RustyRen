@@ -106,7 +106,7 @@ void *PyInit_probe(void)
         os.environ["RENPY_RUST_SOURCE"] = str(rust_source)
         os.environ["RENPY_RUST_TARGETS"] = "linux/x86_64"
 
-        context = Context("linux", "x86_64", root, argparse.Namespace())
+        context = Context("linux", "x86_64", root, argparse.Namespace(nostrip=False))
         context.set_names("arch", "build", "librenpy")
         context.env("CC", "cc")
         context.env("CXX", "c++")
