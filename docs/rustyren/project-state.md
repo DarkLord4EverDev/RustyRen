@@ -27,19 +27,19 @@
 
 Workflow: `.github/workflows/ci.yml`
 
-The workflow has two independent jobs on GitHub-hosted Ubuntu 24.04:
+The workflow has two independent jobs on GitHub-hosted Ubuntu runners:
 
 1. **Python source validation**
    - Sets up Python 3.12.
    - Compiles Python sources under `renpy/`, `scripts/`, and `testcases/pytests/`.
    - Runs the dependency-light upstream checksum test.
-2. **Native extension build and parser tests**
+2. **Native extension build and parser tests** (Ubuntu 26.04, required because Ubuntu 24.04's Noble repositories do not provide SDL3 development packages)
    - Installs the native dependencies documented by upstream Ren'Py.
    - Installs the upstream development dependency group with `uv sync`.
    - Builds the Cython/C extensions with `uv run --no-sync ./run.sh --build`.
    - Runs `testcases/pytests/test_parser.py` against the built extensions.
 
-The native job is an initial reproducibility attempt. Its first actual GitHub Actions run must be inspected for package availability, build failures, and test failures before this configuration is treated as a stable baseline. It does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
+The first native attempt on Ubuntu 24.04 failed before compilation because Noble does not provide `libsdl3-dev` or `libsdl3-image-dev`. The job now targets the available GitHub-hosted Ubuntu 26.04 image, whose package generation is expected to provide SDL3. The next actual run must confirm package availability, build completion, and parser tests before this configuration is treated as a stable baseline. It does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
 
 ## Phase 0 acceptance criteria
 
@@ -49,7 +49,8 @@ The native job is an initial reproducibility attempt. Its first actual GitHub Ac
 - [x] Add the first GitHub-hosted source-validation workflow.
 - [x] Verify the source-validation job on GitHub.
 - [x] Map the native dependency list and build command to upstream documentation.
-- [ ] Run the native build and focused parser tests on GitHub.
+- [x] Detect and document missing SDL3 packages on Ubuntu 24.04.
+- [ ] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
 - [ ] Fix any runner/package/build issues found by the native CI run.
 - [ ] Record the successful native baseline commands and results.
 - [ ] Select the first Rust migration boundary based on dependency and compatibility research.
