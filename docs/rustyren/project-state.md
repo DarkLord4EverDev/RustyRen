@@ -14,6 +14,7 @@
 - The release builder's `tasks/librenpy.py` compiles Setup-listed C/C++ sources into objects and archives them into `librenpy.a`. Its extension documentation describes C-source extensions for desktop/mobile targets and excludes web; web has a separate Emscripten Cython task.
 - A CI-only `no_std` Rust/C ABI probe now passes: the host object links through a C wrapper in a `librenpy`-shaped archive, and object generation succeeds for all 11 non-host targets in the official matrix. See [research 0003](research/0003-rust-build-integration.md).
 - This proves object generation and host archive linking only. Cross-target linking and actual `renpy-build` integration remain unproven. No engine Rust code or Cargo workspace has been added.
+- Research 0004 maps the release builder's task order and proposes a Rust object task before `librenpy.build`, with the object appended to the existing `librenpy.a`. This design is awaiting human approval before any builder patch.
 
 ## Repository and upstream
 
@@ -122,4 +123,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Extend the probe into the real `renpy-build` archive flow and verify cross-target linking, beginning with Android arm64 and Apple device/simulator targets. Establish the web/WASM fallback policy. Keep the existing apt, uv, and ccache optimizations intact. Only after those integration gates pass should the reversible FNV parity prototype begin, with the Cython implementation retained as fallback. All required work remains in GitHub; no local device/compiler setup is required.
+Review the proposed `renpy-build` task integration in [research 0004](research/0004-renpy-build-integration-design.md). After approval, build a CI fixture against the pinned release-builder commit and verify that the Rust object is included in the actual `librenpy.a` archive across representative targets. Establish the web/WASM and Cython fallback policy. Only after those integration gates pass should the reversible FNV parity prototype begin. All required work remains in GitHub; no local device/compiler setup is required.
