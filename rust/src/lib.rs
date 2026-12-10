@@ -53,11 +53,7 @@ unsafe fn read_codepoint(data: *const c_void, index: usize, kind: i32) -> Option
 /// selected by kind. The caller must keep the owning Python string alive for
 /// the duration of this call.
 #[no_mangle]
-pub unsafe extern "C" fn rustyren_hash32(
-    data: *const c_void,
-    length: isize,
-    kind: i32,
-) -> u32 {
+pub unsafe extern "C" fn rustyren_hash32(data: *const c_void, length: isize, kind: i32) -> u32 {
     let mut hash = FNV32_OFFSET;
 
     if length <= 0 {
@@ -90,11 +86,7 @@ pub unsafe extern "C" fn rustyren_hash32(
 /// selected by kind. The caller must keep the owning Python string alive for
 /// the duration of this call.
 #[no_mangle]
-pub unsafe extern "C" fn rustyren_hash64(
-    data: *const c_void,
-    length: isize,
-    kind: i32,
-) -> u64 {
+pub unsafe extern "C" fn rustyren_hash64(data: *const c_void, length: isize, kind: i32) -> u64 {
     let mut hash = FNV64_OFFSET;
 
     if length <= 0 {
@@ -128,11 +120,25 @@ mod tests {
         assert_eq!(hash32_codepoints(&[u32::from(b'a')]), 0xe40c292c);
         assert_eq!(hash64_codepoints(&[u32::from(b'a')]), 0xaf63dc4c8601ec8c);
         assert_eq!(
-            hash32_codepoints(&[u32::from(b'f'), u32::from(b'o'), u32::from(b'o'), u32::from(b'b'), u32::from(b'a'), u32::from(b'r')]),
+            hash32_codepoints(&[
+                u32::from(b'f'),
+                u32::from(b'o'),
+                u32::from(b'o'),
+                u32::from(b'b'),
+                u32::from(b'a'),
+                u32::from(b'r'),
+            ]),
             0xbf9cf968
         );
         assert_eq!(
-            hash64_codepoints(&[u32::from(b'f'), u32::from(b'o'), u32::from(b'o'), u32::from(b'b'), u32::from(b'a'), u32::from(b'r')]),
+            hash64_codepoints(&[
+                u32::from(b'f'),
+                u32::from(b'o'),
+                u32::from(b'o'),
+                u32::from(b'b'),
+                u32::from(b'a'),
+                u32::from(b'r'),
+            ]),
             0x85944171f73967e8
         );
         assert_eq!(hash32_codepoints(&[0x00e9]), 0x6c0b6c44);
@@ -166,13 +172,25 @@ mod tests {
             assert_eq!(rustyren_hash32(core::ptr::null(), 0, 1), 0x811c9dc5);
             assert_eq!(rustyren_hash64(core::ptr::null(), 0, 1), 0xcbf29ce484222325);
             assert_eq!(rustyren_hash32(ascii.as_ptr().cast(), 1, 1), 0xe40c292c);
-            assert_eq!(rustyren_hash64(ascii.as_ptr().cast(), 1, 1), 0xaf63dc4c8601ec8c);
+            assert_eq!(
+                rustyren_hash64(ascii.as_ptr().cast(), 1, 1),
+                0xaf63dc4c8601ec8c
+            );
             assert_eq!(rustyren_hash32(bmp.as_ptr().cast(), 1, 2), 0x6c0b6c44);
-            assert_eq!(rustyren_hash64(bmp.as_ptr().cast(), 1, 2), 0xaf64644c8602d3a4);
+            assert_eq!(
+                rustyren_hash64(bmp.as_ptr().cast(), 1, 2),
+                0xaf64644c8602d3a4
+            );
             assert_eq!(rustyren_hash32(non_bmp.as_ptr().cast(), 1, 4), 0x0650a71f);
-            assert_eq!(rustyren_hash64(non_bmp.as_ptr().cast(), 1, 4), 0xb115bd4c88e32ddf);
+            assert_eq!(
+                rustyren_hash64(non_bmp.as_ptr().cast(), 1, 4),
+                0xb115bd4c88e32ddf
+            );
             assert_eq!(rustyren_hash32(surrogate.as_ptr().cast(), 1, 2), 0x0481d51f);
-            assert_eq!(rustyren_hash64(surrogate.as_ptr().cast(), 1, 2), 0xb03bbd4c8770bfdf);
+            assert_eq!(
+                rustyren_hash64(surrogate.as_ptr().cast(), 1, 2),
+                0xb03bbd4c8770bfdf
+            );
         }
     }
 }
