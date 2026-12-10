@@ -54,8 +54,8 @@ jobs:
 
       - name: Apply the opt-in builder patch
         run: |
-          git -C renpy-build apply --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
-          git -C renpy-build apply ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
 
       - name: Exercise the real librenpy archive task
         env:
