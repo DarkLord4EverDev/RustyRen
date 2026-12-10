@@ -11,7 +11,7 @@
 - Default branch: `master`
 - Upstream and fork master both pointed to `17004727c7f7f7fb48a3b010d60eeb3a20db01f9` at initial verification.
 - Research branch: `work/DarkLord4EverDev/phase-0-baseline`
-- Current CI branch: `work/DarkLord4EverDev/github-ci-baseline`
+- CI baseline PR: [#1](https://github.com/DarkLord4EverDev/RustyRen/pull/1), squash-merged into `master` on 2026-12-10. The source branch `work/DarkLord4EverDev/github-ci-baseline` is now historical.
 - The root source tree and root `AGENTS.md` remain upstream-owned; migration documentation stays under `docs/rustyren/`.
 
 ## Version and build notes
