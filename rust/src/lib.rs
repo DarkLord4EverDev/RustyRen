@@ -343,14 +343,8 @@ unsafe fn visit_ast_children(
         }
 
         let child = PyOwned(child);
-        let child_end = unsafe {
-            fix_ast_node(
-                child.0,
-                context,
-                inherited_line,
-                inherited_column,
-            )
-        }?;
+        let child_end =
+            unsafe { fix_ast_node(child.0, context, inherited_line, inherited_column) }?;
 
         if let (Some(current), Some(candidate)) = (end.as_mut(), child_end) {
             if candidate > *current {
@@ -385,13 +379,7 @@ unsafe fn fix_ast_node(
 
     if has_lineno == 0 {
         unsafe {
-            visit_ast_children(
-                node,
-                context,
-                inherited_line,
-                inherited_column,
-                None,
-            )?;
+            visit_ast_children(node, context, inherited_line, inherited_column, None)?;
         }
         return Ok(None);
     }
@@ -427,48 +415,37 @@ unsafe fn fix_ast_node(
         LongAttribute::Error => return Err(()),
     };
 
-    let (end_line, end_column) =
-        match unsafe { read_long_attribute(node, c"end_lineno".as_ptr()) } {
-            LongAttribute::Value(end_line) => {
-                match unsafe { read_long_attribute(node, c"end_col_offset".as_ptr()) } {
-                    LongAttribute::Value(end_column) => {
-                        let column_delta = if end_line == 1 {
-                            context.first_line_col_delta
-                        } else {
-                            context.rest_line_col_delta
-                        };
-                        let new_end_column =
-                            unsafe { checked_location_add(end_column, column_delta) }?;
-                        let new_end_line =
-                            unsafe { checked_location_add(end_line, context.line_delta) }?;
+    let (end_line, end_column) = match unsafe { read_long_attribute(node, c"end_lineno".as_ptr()) }
+    {
+        LongAttribute::Value(end_line) => {
+            match unsafe { read_long_attribute(node, c"end_col_offset".as_ptr()) } {
+                LongAttribute::Value(end_column) => {
+                    let column_delta = if end_line == 1 {
+                        context.first_line_col_delta
+                    } else {
+                        context.rest_line_col_delta
+                    };
+                    let new_end_column = unsafe { checked_location_add(end_column, column_delta) }?;
+                    let new_end_line =
+                        unsafe { checked_location_add(end_line, context.line_delta) }?;
 
-                        unsafe {
-                            write_long_attribute(
-                                node,
-                                c"end_col_offset".as_ptr(),
-                                new_end_column,
-                            )?;
-                            write_long_attribute(node, c"end_lineno".as_ptr(), new_end_line)?;
-                        }
-
-                        (new_end_line, new_end_column)
+                    unsafe {
+                        write_long_attribute(node, c"end_col_offset".as_ptr(), new_end_column)?;
+                        write_long_attribute(node, c"end_lineno".as_ptr(), new_end_line)?;
                     }
-                    LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
-                    LongAttribute::Error => return Err(()),
+
+                    (new_end_line, new_end_column)
                 }
+                LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
+                LongAttribute::Error => return Err(()),
             }
-            LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
-            LongAttribute::Error => return Err(()),
-        };
+        }
+        LongAttribute::Missing => unsafe { set_end_location(node, line, column)? },
+        LongAttribute::Error => return Err(()),
+    };
 
     let end = match unsafe {
-        visit_ast_children(
-            node,
-            context,
-            line,
-            column,
-            Some((end_line, end_column)),
-        )?
+        visit_ast_children(node, context, line, column, Some((end_line, end_column)))?
     } {
         Some(end) => end,
         None => return Err(()),
