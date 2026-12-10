@@ -35,6 +35,7 @@ jobs:
       python: ${{ steps.filter.outputs.python }}
       native: ${{ steps.filter.outputs.native }}
       rust: ${{ steps.filter.outputs.rust }}
+      benchmark: ${{ steps.filter.outputs.benchmark }}
 
     steps:
       - name: Check out source
@@ -62,6 +63,11 @@ jobs:
             else
               echo "rust=false" >> "$GITHUB_OUTPUT"
             fi
+            if [[ "$EVENT_NAME" == "schedule" || "$EVENT_NAME" == "workflow_dispatch" ]]; then
+              echo "benchmark=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "benchmark=false" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
 
@@ -75,10 +81,16 @@ jobs:
             echo "python=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\.py$|testcases/pytests/|ci/native-packages\.txt$|\.github/workflows/ci\.yml$)' changed-files.txt; then
+          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|script|astsupport|lexersupport)\.py$|testcases/pytests/|testcases/game/.*\.rpy$|ci/benchmarks/|ci/native-packages\.txt$|\.github/workflows/ci\.yml$)' changed-files.txt; then
             echo "native=true" >> "$GITHUB_OUTPUT"
           else
             echo "native=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if grep -Eq '^(renpy/(lexer|parser|ast|script|lexersupport)(\.py|\.pyx|\.pxd|\.pyi)?$|testcases/pytests/test_(lexer|parser)\.py$|testcases/game/.*\.rpy$|ci/benchmarks/)' changed-files.txt; then
+            echo "benchmark=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "benchmark=false" >> "$GITHUB_OUTPUT"
           fi
 
           if grep -Eq '^(Cargo\.toml|Cargo\.lock|rust/|crates/)' changed-files.txt; then
@@ -190,6 +202,23 @@ jobs:
 
       - name: Run focused parser tests
         run: uv run --no-sync python -m pytest -q testcases/pytests/test_parser.py
+
+      - name: Run focused lexer tests
+        if: needs.changes.outputs.benchmark == 'true'
+        run: uv run --no-sync python -m pytest -q testcases/pytests/test_lexer.py
+
+      - name: Profile representative Ren'Py script compilation
+        if: needs.changes.outputs.benchmark == 'true'
+        run: uv run --no-sync python ci/benchmarks/profile_script_compile.py
+
+      - name: Upload script compilation profile
+        if: always() && needs.changes.outputs.benchmark == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: renpy-script-profile-${{ github.sha }}
+          path: tmp/renpy-profile/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Run comprehensive upstream test suite
         if: needs.changes.outputs.comprehensive == 'true'
