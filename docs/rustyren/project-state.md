@@ -1,8 +1,18 @@
 # RustyRen project state
 
-**Phase:** Phase 0 — GitHub-hosted baseline validation  
-**Rust implementation:** Not started  
-**Last verified:** 2026-12-10
+**Phase:** Phase 1 — Rust build integration research  
+**Rust implementation:** Not started; integration research first  
+**Last verified:** 2026-12-11
+
+## Current migration assessment
+
+- Research notes: [0002 — First Rust boundary candidates](research/0002-first-rust-boundary.md) and [0003 — Rust build integration](research/0003-rust-build-integration.md).
+- The user approved the sequence: cross-platform build integration and CI optimization first; FNV implementation second.
+- First migration candidate remains stable FNV-1a `hash32` / `hash64` in `renpy/astsupport.pyx`.
+- No Cargo workspace, Rust source, or engine code has been added. The existing Cython implementation remains authoritative.
+- The official `renpy-build` target matrix includes Linux x86_64/aarch64, Windows x86_64, macOS x86_64/arm64, Android x86_64/arm64/armeabi-v7a, iOS device/simulator targets, and web/WASM.
+- The release builder's `tasks/librenpy.py` compiles Setup-listed C/C++ sources into objects and archives them into `librenpy.a`. Its extension documentation describes C-source extensions for desktop/mobile targets and excludes web; web has a separate Emscripten Cython task.
+- Leading integration option: compile a dependency-free `no_std` Rust object per target and add it to the existing archive, keeping Cython responsible for Python conversion and the current public API. This is a candidate only; no object or engine code exists yet.
 
 ## Repository and upstream
 
@@ -111,4 +121,4 @@ The workflow does not package the launcher or prove complete game/runtime compat
 
 ## Next step
 
-Validate the change classifier with a Python-only change and confirm the comprehensive scheduled/release suite. The native package, compiler, and uv caches have now been verified across repeated GitHub Actions runs. Once the workflow is stable, use its timings to decide whether a prebuilt GHCR image is worth maintaining. Continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Build a CI-only `no_std` object/archive spike first. Validate host linking and cross-target object generation against the official target matrix, beginning with Linux x86_64 and Android arm64. Then expand to Windows, macOS, iOS, and WASM, and decide where the Cython fallback remains necessary. Keep the existing apt, uv, and ccache optimizations intact. Once the integration path is proven, implement the reversible FNV parity prototype with the Cython fallback retained. All required work remains in GitHub; no local device/compiler setup is required.
