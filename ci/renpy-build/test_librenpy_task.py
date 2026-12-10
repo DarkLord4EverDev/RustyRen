@@ -41,6 +41,7 @@ def main() -> None:
         (root / "renpy" / "src" / "Setup.tfd").write_text("", encoding="utf-8")
 
         os.environ["RENPY_RUST_SOURCE"] = str(rust_source)
+        os.environ["RENPY_RUST_TARGETS"] = "linux/x86_64"
         context = Context("linux", "x86_64", root, argparse.Namespace())
         context.set_names("arch", "build", "librenpy")
 
