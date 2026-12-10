@@ -27,7 +27,7 @@ import types
 import pytest
 
 import renpy
-from renpy.lexer import GroupedLine, Lexer
+from renpy.lexer import GroupedLine, Lexer, ParseError, list_logical_lines
 
 
 @pytest.fixture
@@ -217,3 +217,55 @@ def test_renpy_statements_are_strict(parsed_expressions, mocker, statement):
 
     assert [(str(e), e.strict) for e, _ in parsed_expressions] == [("x = 1", True)]
     assert lexer.strict_expression is False
+
+
+
+################################################################################
+# Logical-line scanner characterization.
+
+
+def test_list_logical_lines_preserves_text_and_physical_line_numbers():
+    """Logical lines retain continuation text and report their first physical line."""
+
+    source = (
+        "# header\n"
+        "\n"
+        "label start:\n"
+        "    $ value = (1 +\n"
+        "                 2)\n"
+        "    'hello' # trailing comment\n"
+    )
+
+    assert list_logical_lines("test.rpy", source) == [
+        ("test.rpy", 3, "label start:"),
+        ("test.rpy", 4, "    $ value = (1 +\n                 2)"),
+        ("test.rpy", 6, "    'hello' "),
+    ]
+
+
+@pytest.mark.parametrize(
+    "source, message, lineno, offset",
+    [
+        (")\n", "unmatched ')'", 1, 1),
+        ("([)\n", "closing parenthesis ')' does not match opening parenthesis '['", 1, 3),
+        ("(\n", "'(' was never closed", 1, 1),
+        ('"unterminated\n', "unterminated string literal", 1, None),
+        ("x\\q\n", "unexpected character after line continuation character.", 1, 2),
+        ("\tfoo\n", "Tab character is not allowed in Ren'Py scripts.", 1, None),
+    ],
+)
+def test_list_logical_lines_preserves_parse_error_metadata(mocker, source, message, lineno, offset):
+    """Scanner failures preserve their public message, filename, physical line, and offset."""
+
+    source_line = source.splitlines(keepends=True)[0]
+    mocker.patch("renpy.lexer.linecache.getline", return_value=source_line)
+
+    with pytest.raises(ParseError) as exc_info:
+        list_logical_lines("test.rpy", source)
+
+    error = exc_info.value
+    assert error.msg == message
+    assert error.filename == "test.rpy"
+    assert error.lineno == lineno
+    assert error.offset == offset
+    assert error.text == source_line
