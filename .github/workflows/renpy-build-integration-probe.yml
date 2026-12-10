@@ -233,3 +233,77 @@ jobs:
           RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
           LLVM_MINGW_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.windows/llvm-mingw-20241217-ucrt-ubuntu-20.04-x86_64
         run: python ci/renpy-build/test_librenpy_windows.py
+
+  apple-xcode-sdk-archive:
+    name: Apple Xcode SDK archive and link probes
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out RustyRen
+        uses: actions/checkout@v4
+
+      - name: Check out pinned renpy-build
+        uses: actions/checkout@v4
+        with:
+          repository: renpy/renpy-build
+          ref: 6916f3b9b8fec1d71de0ea90f8ce4e956b65fec8
+          path: renpy-build
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install builder Python dependencies
+        run: python -m pip install jinja2 requests
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - name: Record Rust toolchain
+        id: rust-version
+        run: |
+          echo "version=$(rustc --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+          echo "sysroot=$(rustc --print sysroot)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Apple Rust targets
+        id: apple-rust-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/x86_64-apple-darwin
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-apple-darwin
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-apple-ios
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/x86_64-apple-ios
+            ${{ steps.rust-version.outputs.sysroot }}/lib/rustlib/aarch64-apple-ios-sim
+          key: rust-apple-targets-${{ runner.os }}-${{ steps.rust-version.outputs.version }}-v1
+
+      - name: Install Apple Rust targets on cache miss
+        if: steps.apple-rust-cache.outputs.cache-hit != 'true'
+        run: |
+          rustup target add \
+            x86_64-apple-darwin \
+            aarch64-apple-darwin \
+            aarch64-apple-ios \
+            x86_64-apple-ios \
+            aarch64-apple-ios-sim
+
+      - name: Show Xcode and SDK versions
+        run: |
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Apply the opt-in builder patch
+        run: |
+          git -C renpy-build apply --recount --check ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+          git -C renpy-build apply --recount ../ci/renpy-build/patches/0001-add-opt-in-rust-object.patch
+
+      - name: Exercise Apple archive and final-link probes
+        env:
+          RENPY_BUILD_DIR: ${{ github.workspace }}/renpy-build
+        run: python ci/renpy-build/test_librenpy_apple.py
