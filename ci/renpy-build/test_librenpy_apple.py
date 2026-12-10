@@ -59,8 +59,8 @@ def main() -> None:
     from tasks.librenpy import build
 
     clang = Path(run_checked(["xcrun", "--find", "clang"]))
-    ar = Path(run_checked(["xcrun", "--find", "ar"]))
-    ranlib = Path(run_checked(["xcrun", "--find", "ranlib"]))
+    ar = Path(run_checked(["xcrun", "--find", "llvm-ar"]))
+    ranlib = Path(run_checked(["xcrun", "--find", "llvm-ranlib"]))
     vtool = Path(run_checked(["xcrun", "--find", "vtool"]))
     lipo = Path(run_checked(["xcrun", "--find", "lipo"]))
 
@@ -77,6 +77,9 @@ def main() -> None:
 
             context = Context(platform, arch, root, argparse.Namespace())
             context.set_names("arch", "build", "librenpy")
+            pyobjus = context.install / "pyobjus"
+            pyobjus.mkdir(parents=True, exist_ok=True)
+            (pyobjus / "Setup").write_text("", encoding="utf-8")
 
             # The pinned builder's Apple arm64 host_platform values currently use
             # "arm-apple-darwin"; this probe deliberately uses Xcode's explicit
