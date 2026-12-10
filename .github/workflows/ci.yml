@@ -75,7 +75,7 @@ jobs:
             echo "python=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\.py$|testcases/pytests/|ci/native-packages\.txt$|\.github/workflows/)' changed-files.txt; then
+          if grep -Eq '^(renpy/.*\.(pyx|pxd|c|h)|src/|module/|setup\.py$|run\.sh$|pyproject\.toml$|renpy/(lexer|parser|ast|astsupport|lexersupport)\.py$|testcases/pytests/|ci/native-packages\.txt$|\.github/workflows/ci\.yml$)' changed-files.txt; then
             echo "native=true" >> "$GITHUB_OUTPUT"
           else
             echo "native=false" >> "$GITHUB_OUTPUT"

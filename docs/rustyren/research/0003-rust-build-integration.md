@@ -116,6 +116,29 @@ Before the FNV implementation begins, the integration spike must answer all of t
 - Keep the existing verified apt, uv, and ccache optimizations; do not invalidate them as part of the Rust experiment.
 - Add macOS and Windows integration runners only when the spike has a concrete artifact to build. Do not mistake a matrix that merely runs `cargo check` for packaging coverage.
 
+
+## CI-only integration spike results
+
+The first integration probe is implemented under `ci/rust-integration/`. It is deliberately independent of engine code and has no Cargo dependencies.
+
+- Workflow: [Rust Integration Probe](../../../.github/workflows/rust-integration-probe.yml).
+- Successful run: [48624154188](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48624154188).
+- The host probe compiled a `no_std` Rust object, archived it beside a C wrapper in a `librenpy`-shaped static archive, linked a C executable, and verified normal and wrapping `u32` results.
+- Cross-target object generation passed for all 11 non-host targets in the official matrix: Linux aarch64; Windows x86_64; macOS x86_64/arm64; Android x86_64/arm64/armv7; iOS device/simulator x86_64/arm64; and Emscripten/WASM.
+- The probe does **not** prove cross-target linking, final `renpy-build` integration, or packaged game/runtime compatibility.
+
+### Cache behavior
+
+The initial target-specific cache stored each target's Rust standard-library directory. Restoring that directory and then running `rustup target add` again caused a component conflict because the rustup component manifest is outside the cached target directory. The workflow now skips `rustup target add` on a cache hit and uses the restored target files directly. The subsequent run passed all target object builds.
+
+This keeps the caches target-scoped and the jobs parallel, rather than serializing all target downloads into one job. The cache key includes the Rust toolchain version and target triple.
+
+### Existing CI impact
+
+- The existing CI workflow passed on run [48624153262](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48624153262): Python source validation, the native extension build, and all 14 focused parser tests.
+- The native classifier now treats changes to `.github/workflows/ci.yml` as native-build relevant, rather than treating every workflow file as a native engine change. Editing the standalone Rust probe workflow therefore does not needlessly trigger the full Ren'Py native build.
+- The existing apt, uv, and ccache optimizations remain intact.
+
 ## Current recommendation
 
 Investigate option B first as a `no_std` object-file integration, while retaining A only if the existing archive path proves unsuitable. Avoid PyO3/maturin unless a separate Python extension becomes necessary. Do not add a production Cargo workspace or engine Rust implementation in this research step.
