@@ -206,6 +206,19 @@ The Emscripten SDK and system-library cache are stored in GitHub Actions cache, 
 
 This proves the Rust/C ABI and Emscripten final-link path for the minimal probe. It does **not** prove full Ren'Py web packaging, browser execution, or game compatibility. Keep Cython as the web fallback until those broader tests pass.
 
+
+### Linux x86_64 runtime link and launcher staging result
+
+The follow-up goes one step beyond the static archive and exercises the pinned builder's real runtime link tasks:
+
+- Workflow run: [48646659566](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48646659566).
+- The actual `tasks.librenpy.build` task archived a C extension wrapper and the Rust object together.
+- The actual `tasks.renpython.build` task compiled the runtime object.
+- The actual `tasks.renpython.link_linux` task linked `librenpython.so`, `python`, and `renpy`, then staged the expected runtime files under the Linux distribution library directory.
+- Both generated launchers were executed and called through the linked C wrapper into the Rust ABI probe. The normal and wrapping `u32` cases passed.
+
+To keep this test focused and fast, unrelated third-party libraries and the CPython import-table function are link-only stubs. The runtime C source is a minimal fixture that exposes the same launcher entry points, not the full upstream `librenpython.c`. This proves the builder's link/staging path carries and resolves a Rust archive object; it does **not** prove a full CPython embedding, complete Ren'Py runtime, or packaged game compatibility.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
@@ -213,9 +226,12 @@ This proves the Rust/C ABI and Emscripten final-link path for the minimal probe.
 3. [x] Verify Android final linking with NDK r29, API 21, and the builder's 16 KB page-size link setting.
 4. [x] Verify Xcode SDK archive/link behavior for macOS x86_64/arm64 and iOS device/simulator targets using the exact target triples in the pinned builder. The release builder's separate osxcross SDK archives are not tested.
 5. [x] Verify Windows LLVM-MinGW archive and final-link behavior.
-6. Verify Emscripten archive and final-link behavior, or formally retain Cython for web.
-7. Import and call the Rust-backed function in an actual packaged Ren'Py runtime for each supported family before removing any fallback.
+6. [x] Verify Emscripten archive, final-link, and Node runtime behavior for the minimal Rust/C ABI probe.
+7. [x] Verify the Linux x86_64 `renpython` build/link/staging tasks resolve and execute a Rust-backed C ABI probe through both generated launchers. Third-party libraries and the runtime C source are test stubs.
+8. Import and call the Rust-backed function in a complete packaged Ren'Py runtime for each supported family before removing any fallback.
+9. Validate Linux aarch64 and Android x86_64/armeabi-v7a final linking with the matching builder toolchains.
+10. Validate the release builder's actual Apple SDK archive path and resolve the macOS x86_64 deployment-floor mismatch.
 
 ## Recommendation
 
-The archive integration is now demonstrated on Linux x86_64, Android arm64, and Windows x86_64, but it is not yet production-proven. The next implementation should be a separate, opt-in patch against a pinned `renpy-build` revision, tested on Linux x86_64 and Android arm64. Keep all Ren'Py engine files unchanged during that builder experiment. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
+The minimal archive/link integration is demonstrated across the Linux x86_64, Android arm64, Windows x86_64, Apple Xcode SDK, and Emscripten target families. Linux x86_64 also reaches the actual `renpython` link and launcher staging tasks. This is still not a production Ren'Py build: the Apple release-builder SDK path, Linux aarch64, two Android ABIs, complete runtime packaging, and game compatibility remain open. Keep the builder hook opt-in and Cython authoritative. Do not start the FNV migration until these build/package gates and the fallback policy are resolved.
