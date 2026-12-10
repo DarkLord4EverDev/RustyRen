@@ -32,19 +32,11 @@ index 2f08392c73000f4b66aa2cceb80a65e05cf9a67e..00000000000000000000000000000000
 +    rust_target = None
 +
 +    if rust_enabled:
++        # Keep the first production integration target deliberately narrow.
++        # Additional triples are added only after their builder sysroots and
++        # final link paths have dedicated CI coverage.
 +        rust_targets = {
 +            ("linux", "x86_64"): "x86_64-unknown-linux-gnu",
-+            ("linux", "aarch64"): "aarch64-unknown-linux-gnu",
-+            ("windows", "x86_64"): "x86_64-pc-windows-gnu",
-+            ("mac", "x86_64"): "x86_64-apple-darwin",
-+            ("mac", "arm64"): "aarch64-apple-darwin",
-+            ("android", "x86_64"): "x86_64-linux-android",
-+            ("android", "arm64_v8a"): "aarch64-linux-android",
-+            ("android", "armeabi_v7a"): "armv7-linux-androideabi",
-+            ("ios", "arm64"): "aarch64-apple-ios",
-+            ("ios", "sim-x86_64"): "x86_64-apple-ios",
-+            ("ios", "sim-arm64"): "aarch64-apple-ios-sim",
-+            ("web", "wasm"): "wasm32-unknown-emscripten",
 +        }
 +
 +        rust_target = rust_targets.get((c.platform, c.arch))
