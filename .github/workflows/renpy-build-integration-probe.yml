@@ -374,15 +374,6 @@ jobs:
           ./emsdk install 5.0.2
           ./emsdk activate 5.0.2
 
-      - name: Save Emscripten SDK cache
-        if: always() && steps.install-emsdk.outcome == 'success' && steps.emsdk-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            renpy-build/tmp/cross.web-wasm
-            renpy-build/tmp/emscripten-cache
-          key: emsdk-5.0.2-${{ runner.os }}-renpy-v1
-
       - name: Verify Emscripten SDK
         run: |
           renpy-build/tmp/cross.web-wasm/emsdk list
@@ -399,3 +390,13 @@ jobs:
           EMSDK_DIR: ${{ github.workspace }}/renpy-build/tmp/cross.web-wasm
           EMSCRIPTEN_CACHE: ${{ github.workspace }}/renpy-build/tmp/emscripten-cache
         run: python ci/renpy-build/test_librenpy_web.py
+
+      - name: Save Emscripten SDK cache
+        if: always() && steps.install-emsdk.outcome == 'success' && steps.emsdk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            renpy-build/tmp/cross.web-wasm
+            renpy-build/tmp/emscripten-cache
+          key: emsdk-5.0.2-${{ runner.os }}-renpy-v1
+
