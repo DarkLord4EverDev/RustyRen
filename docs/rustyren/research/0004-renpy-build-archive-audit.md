@@ -190,6 +190,22 @@ The `host_platform` values look non-AArch64, but a follow-up source audit found 
 
 There is a second compatibility mismatch on macOS x86_64: Rust 1.100.1's target minimum is macOS 10.12, while the pinned builder still links C objects with `-mmacosx-version-min=10.10`. The link succeeds with a warning, but this does not establish runtime compatibility on macOS 10.10. Preserve the existing Cython implementation on macOS x86_64 unless the project explicitly raises its deployment floor to 10.12.
 
+
+### Emscripten WebAssembly archive, link, and runtime result
+
+The web probe uses the exact Emscripten 5.0.2 version selected by the pinned builder:
+
+- Workflow run: [48638473070](https://github.com/DarkLord4EverDev/RustyRen/actions/runs/48638473070).
+- Rust target: `wasm32-unknown-emscripten`, Rust 1.100.1.
+- Emscripten: 5.0.2.
+- The actual `tasks.librenpy.build` task archived both `inittab.o` and `rustyren_rust_probe.o`.
+- `emcc` linked the archive into a WebAssembly module and JavaScript launcher.
+- Node.js executed the resulting launcher successfully; the C wrapper called the Rust function and both normal and wrapping `u32` cases passed.
+
+The Emscripten SDK and system-library cache are stored in GitHub Actions cache, so repeat runs do not reinstall the SDK. The first SDK setup took roughly two minutes; the second run restored it from cache.
+
+This proves the Rust/C ABI and Emscripten final-link path for the minimal probe. It does **not** prove full Ren'Py web packaging, browser execution, or game compatibility. Keep Cython as the web fallback until those broader tests pass.
+
 ## Remaining proof gates
 
 1. [x] Build and archive the Rust object through the actual `librenpy` task for Linux x86_64.
