@@ -19,6 +19,11 @@ on:
     paths:
       - "ci/renpy-build/**"
       - "ci/rust-integration/**"
+      - "rust/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "renpy/astsupport.pyx"
+      - "scripts/setuplib.py"
       - ".github/workflows/renpy-build-integration-probe.yml"
   workflow_dispatch:
 
