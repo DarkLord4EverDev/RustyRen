@@ -34,11 +34,11 @@ pub fn hash64_codepoints(codepoints: &[u32]) -> u64 {
 
 unsafe fn read_codepoint(data: *const c_void, index: usize, kind: i32) -> Option<u32> {
     match kind {
-        1 => Some(ptr::read(data.cast::<u8>().add(index)) as u32),
-        2 => Some(u32::from(ptr::read_unaligned(
-            data.cast::<u16>().add(index),
-        ))),
-        4 => Some(ptr::read_unaligned(data.cast::<u32>().add(index))),
+        1 => Some(unsafe { ptr::read(data.cast::<u8>().add(index)) as u32 }),
+        2 => Some(u32::from(unsafe {
+            ptr::read_unaligned(data.cast::<u16>().add(index))
+        })),
+        4 => Some(unsafe { ptr::read_unaligned(data.cast::<u32>().add(index)) }),
         _ => None,
     }
 }
@@ -69,7 +69,7 @@ pub unsafe extern "C" fn rustyren_hash32(
     }
 
     for index in 0..(length as usize) {
-        let Some(codepoint) = read_codepoint(data, index, kind) else {
+        let Some(codepoint) = (unsafe { read_codepoint(data, index, kind) }) else {
             return FNV32_OFFSET;
         };
 
