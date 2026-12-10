@@ -25,7 +25,7 @@ def main() -> None:
 
     sysroot_value = subprocess.check_output([cross_cc, "-print-sysroot"], text=True).strip()
     sysroot = Path(sysroot_value) if sysroot_value and sysroot_value != "/" else Path("/usr/aarch64-linux-gnu")
-    if not (sysroot / "usr" / "include").is_dir() or not (sysroot / "lib").is_dir():
+    if not (sysroot / "include").is_dir() or not (sysroot / "lib").is_dir():
         raise SystemExit(f"The AArch64 cross sysroot is incomplete: {sysroot}")
 
     sys.path.insert(0, str(builder))
