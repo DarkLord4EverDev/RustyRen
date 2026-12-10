@@ -59,8 +59,7 @@ def main() -> None:
     from tasks.librenpy import build
 
     clang = Path(run_checked(["xcrun", "--find", "clang"]))
-    ar = Path(run_checked(["xcrun", "--find", "llvm-ar"]))
-    ranlib = Path(run_checked(["xcrun", "--find", "llvm-ranlib"]))
+    ar = Path("/usr/bin/ar")
     vtool = Path(run_checked(["xcrun", "--find", "vtool"]))
     lipo = Path(run_checked(["xcrun", "--find", "lipo"]))
 
@@ -90,8 +89,15 @@ def main() -> None:
             compiler_flags = f"-arch {clang_arch} -isysroot {sdk} {min_flag}"
             context.env("CC", f"{clang} {compiler_flags}")
             context.env("CXX", f"{clang} {compiler_flags}")
-            context.env("AR", str(ar))
-            context.env("RANLIB", str(ranlib))
+            darwin_ar = root / "darwin-ar"
+            darwin_ar.write_text(
+                "#!/bin/sh\\n"
+                "if [ \\"$1\\" = \\"--format=darwin\\" ]; then shift; fi\\n"
+                "exec /usr/bin/ar \\"$@\\"\\n",
+                encoding="utf-8",
+            )
+            darwin_ar.chmod(0o755)
+            context.env("AR", str(darwin_ar))
             context.env("SDKROOT", str(sdk))
             context.env("CFLAGS", "-O2 -fPIC")
             context.env("CXXFLAGS", "-O2 -fPIC")
