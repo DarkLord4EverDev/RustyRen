@@ -39,7 +39,7 @@ The workflow has two independent jobs on GitHub-hosted Ubuntu runners:
    - Builds the Cython/C extensions with `uv run --no-sync ./run.sh --build`.
    - Runs `testcases/pytests/test_parser.py` against the built extensions.
 
-The first native attempt on Ubuntu 24.04 failed before compilation because Noble does not provide `libsdl3-dev` or `libsdl3-image-dev`. The job now targets the available GitHub-hosted Ubuntu 26.04 image, whose package generation is expected to provide SDL3. The next actual run must confirm package availability, build completion, and parser tests before this configuration is treated as a stable baseline. It does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
+The first native attempt on Ubuntu 24.04 failed before compilation because Noble does not provide `libsdl3-dev` or `libsdl3-image-dev`. The job was moved to GitHub-hosted Ubuntu 26.04. On 2026-12-10, both the pull-request and push runs completed successfully: all native dependencies installed, `uv sync` completed, `uv run --no-sync ./run.sh --build` built the native extensions, and the focused parser test passed. The workflow does not run the complete pytest suite, package the launcher, or validate all runtime/game behavior.
 
 ## Phase 0 acceptance criteria
 
@@ -50,11 +50,11 @@ The first native attempt on Ubuntu 24.04 failed before compilation because Noble
 - [x] Verify the source-validation job on GitHub.
 - [x] Map the native dependency list and build command to upstream documentation.
 - [x] Detect and document missing SDL3 packages on Ubuntu 24.04.
-- [ ] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
-- [ ] Fix any runner/package/build issues found by the native CI run.
-- [ ] Record the successful native baseline commands and results.
+- [x] Run the native build and focused parser tests on GitHub using Ubuntu 26.04.
+- [x] Resolve the Ubuntu 24.04 SDL3 package availability issue by moving the native job to Ubuntu 26.04.
+- [x] Record the successful native baseline commands and results.
 - [ ] Select the first Rust migration boundary based on dependency and compatibility research.
 
 ## Next step
 
-Inspect the native-build job's first GitHub Actions run. Fix any package or build issues found there before expanding test coverage or creating a Rust workspace. No local checkout, compiler, SDK, or device setup is required for the project workflow.
+Expand the GitHub-hosted regression baseline beyond the parser, then continue source research to identify a small, deterministic Rust component with a well-defined compatibility boundary. Do not create a Rust workspace until that boundary is selected. No local checkout, compiler, SDK, or device setup is required for the project workflow.
