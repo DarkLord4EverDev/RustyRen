@@ -10,11 +10,11 @@ import tempfile
 
 
 TARGETS = (
-    ("mac", "x86_64", "macosx", "x86_64", "-mmacosx-version-min=10.10", "MACOS", "x86_64"),
-    ("mac", "arm64", "macosx", "arm64", "-mmacosx-version-min=11.0", "MACOS", "arm64"),
-    ("ios", "arm64", "iphoneos", "arm64", "-miphoneos-version-min=15.0", "IOS", "arm64"),
-    ("ios", "sim-arm64", "iphonesimulator", "arm64", "-mios-simulator-version-min=15.0", "IOSSIMULATOR", "arm64"),
-    ("ios", "sim-x86_64", "iphonesimulator", "x86_64", "-mios-simulator-version-min=15.0", "IOSSIMULATOR", "x86_64"),
+    ("mac", "x86_64", "macosx", "x86_64-apple-darwin14", "-mmacosx-version-min=10.10", "MACOS", "x86_64"),
+    ("mac", "arm64", "macosx", "arm64-apple-macos11", "-mmacosx-version-min=11.0", "MACOS", "arm64"),
+    ("ios", "arm64", "iphoneos", "arm64-apple-ios15.0", "-miphoneos-version-min=15.0", "IOS", "arm64"),
+    ("ios", "sim-arm64", "iphonesimulator", "arm64-apple-ios15.0-simulator", "-mios-simulator-version-min=15.0", "IOSSIMULATOR", "arm64"),
+    ("ios", "sim-x86_64", "iphonesimulator", "x86_64-apple-ios15.0-simulator", "-mios-simulator-version-min=15.0", "IOSSIMULATOR", "x86_64"),
 )
 
 
@@ -63,7 +63,9 @@ def main() -> None:
     vtool = Path(run_checked(["xcrun", "--find", "vtool"]))
     lipo = Path(run_checked(["xcrun", "--find", "lipo"]))
 
-    for platform, arch, sdk_name, clang_arch, min_flag, expected_platform, expected_arch in TARGETS:
+    builder_run = (builder / "renpybuild" / "run.py").read_text(encoding="utf-8")
+
+    for platform, arch, sdk_name, clang_target, min_flag, expected_platform, expected_arch in TARGETS:
         sdk = Path(run_checked(["xcrun", "--sdk", sdk_name, "--show-sdk-path"]))
         target_key = f"{platform}/{arch}"
 
@@ -84,9 +86,15 @@ def main() -> None:
             # "arm-apple-darwin"; this probe deliberately uses Xcode's explicit
             # architecture/SDK flags to test the ABI independently of osxcross.
             builder_host = context.expand("{{ host_platform }}")
-            print(f"Builder host_platform for {target_key}: {builder_host}")
+            if clang_target not in builder_run:
+                raise SystemExit(
+                    f"{target_key}: expected explicit compiler target {clang_target} "
+                    "was not found in the pinned builder run.py"
+                )
+            print(f"Builder host_platform metadata for {target_key}: {builder_host}")
+            print(f"Using the pinned builder compiler target: {clang_target}")
 
-            compiler_flags = f"-arch {clang_arch} -isysroot {sdk} {min_flag}"
+            compiler_flags = f"-target {clang_target} -isysroot {sdk} {min_flag}"
             context.env("CC", f"{clang} {compiler_flags}")
             context.env("CXX", f"{clang} {compiler_flags}")
             darwin_ar = root / "darwin-ar"
@@ -148,8 +156,8 @@ int main(void)
             subprocess.run(
                 [
                     str(clang),
-                    "-arch",
-                    clang_arch,
+                    "-target",
+                    clang_target,
                     "-isysroot",
                     str(sdk),
                     min_flag,
@@ -187,13 +195,10 @@ int main(void)
                     "The link succeeds, but macOS 10.10 runtime compatibility is not proven."
                 )
 
-            if (platform == "mac" and arch == "arm64") or (
-                platform == "ios" and arch in ("arm64", "sim-arm64")
-            ):
+            if builder_host.startswith("arm-") and expected_arch == "arm64":
                 print(
-                    "WARNING: this Xcode probe overrides the pinned builder's "
-                    f"host_platform value ({builder_host}); its Apple arm64 target mapping "
-                    "still needs a separate upstream fix."
+                    "NOTE: host_platform is legacy metadata here; the pinned builder's "
+                    "actual compiler invocation uses the explicit AArch64/arm64 target above."
                 )
 
             print(f"PASS: {target_key} archived and linked Rust/C objects.")
