@@ -127,7 +127,11 @@ def test_repeated_expression_on_line_keeps_own_column(mocker):
 
     assert (first[0].col_offset, second[0].col_offset) == (5, 20)
 
-@pytest.mark.skipif(not _rust_hash_backend_enabled(), reason="Rust backend is not enabled")
+
+@pytest.mark.skipif(
+    not _rust_hash_backend_enabled(),
+    reason="Rust backend is not enabled",
+)
 @pytest.mark.parametrize(
     ("source", "mode"),
     [
@@ -136,7 +140,7 @@ def test_repeated_expression_on_line_keeps_own_column(mocker):
     ],
 )
 def test_rust_location_fixer_matches_python(source, mode):
-    """Rust must preserve the recursive Python fixer, including missing start and end locations."""
+    """Rust must preserve the Python fixer, including missing start and end locations."""
 
     def make_tree():
         tree = ast.parse(source, mode=mode)
@@ -168,5 +172,8 @@ def test_rust_location_fixer_matches_python(source, mode):
     python_fixer.rest_line_col_delta = rest_line_col_delta
     python_fixer.fix(python_tree, 1 + line_delta, first_line_col_delta)
 
-    assert ast.dump(rust_tree, include_attributes=True) == ast.dump(python_tree, include_attributes=True)
+    assert ast.dump(rust_tree, include_attributes=True) == ast.dump(
+        python_tree,
+        include_attributes=True,
+    )
 
